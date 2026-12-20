@@ -89,32 +89,24 @@ struct MenuBarView: View {
             Divider()
 
             // Footer actions
-            VStack(spacing: 6) {
-                Button {
+            VStack(spacing: 2) {
+                MenuBarActionButton(
+                    title: "Open Settings & Live Tester…",
+                    systemImage: "slider.horizontal.3"
+                ) {
                     NSApp.activate(ignoringOtherApps: true)
                     openWindow(id: "settings")
-                } label: {
-                    HStack {
-                        Image(systemName: "slider.horizontal.3")
-                        Text("Open Settings & Live Tester…")
-                        Spacer()
-                    }
                 }
-                .buttonStyle(.borderless)
 
-                Button {
+                MenuBarActionButton(
+                    title: "Quit SideClick",
+                    systemImage: "power"
+                ) {
                     appState.shutdown()
                     NSApp.terminate(nil)
-                } label: {
-                    HStack {
-                        Image(systemName: "power")
-                        Text("Quit SideClick")
-                        Spacer()
-                    }
                 }
-                .buttonStyle(.borderless)
-                .foregroundStyle(.secondary)
             }
+            .padding(.horizontal, -8)
         }
         .padding(14)
         .frame(width: 290)
@@ -160,5 +152,48 @@ struct MenuBarView: View {
             return .blue
         }
         return .green
+    }
+}
+
+private struct MenuBarActionButton: View {
+    let title: String
+    let systemImage: String
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: systemImage)
+                    .frame(width: 16, alignment: .center)
+                Text(title)
+                Spacer()
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        }
+        .buttonStyle(MenuBarActionButtonStyle(isHovered: isHovered))
+        .onHover { isHovered = $0 }
+        .onDisappear { isHovered = false }
+    }
+}
+
+private struct MenuBarActionButtonStyle: ButtonStyle {
+    let isHovered: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(isHovered ? Color.white : Color.primary)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(
+                        configuration.isPressed
+                            ? Color.accentColor.opacity(0.85)
+                            : (isHovered ? Color.accentColor : Color.clear)
+                    )
+            )
     }
 }
