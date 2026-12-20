@@ -8,6 +8,8 @@
     <string>SideClick</string>
     <key>CFBundleExecutable</key>
     <string>SideClickApp</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
     <string>com.local.SideClick</string>
     <key>CFBundleInfoDictionaryVersion</key>

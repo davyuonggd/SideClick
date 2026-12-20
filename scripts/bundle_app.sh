@@ -20,6 +20,12 @@ mkdir -p "${MACOS_DIR}" "${RESOURCES_DIR}"
 cp ".build/release/SideClickApp" "${MACOS_DIR}/SideClickApp"
 chmod +x "${MACOS_DIR}/SideClickApp"
 cp "Resources/Info.plist" "${CONTENTS_DIR}/Info.plist"
+if [[ -f "Resources/AppIcon.icns" ]]; then
+    cp "Resources/AppIcon.icns" "${RESOURCES_DIR}/AppIcon.icns"
+else
+    echo "Error: Resources/AppIcon.icns not found. Run scripts/generate_icon.swift and rebuild the iconset." >&2
+    exit 1
+fi
 
 echo "Signing SideClick.app..."
 codesign --force --deep --sign - --identifier com.local.SideClick "${APP_BUNDLE}"
