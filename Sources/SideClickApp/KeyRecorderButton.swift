@@ -7,9 +7,11 @@ struct KeyRecorderButton: View {
     @Binding var action: ButtonAction
     var isNewlyAdded: Bool = false
     var onActionConfigured: (() -> Void)? = nil
+    var onRecordingChange: ((Bool) -> Void)? = nil
 
     @State private var isRecording = false
-    @State private var keyMonitor: Any?
+    @State private var isGlobalCaptureActive = true
+    @State private var captureSession: KeyCaptureSession?
 
     var body: some View {
         HStack(spacing: 6) {
@@ -41,8 +43,8 @@ struct KeyRecorderButton: View {
             .overlay(
                 RoundedRectangle(cornerRadius: 6)
                     .stroke(
-                        isNewlyAdded ? Color.accentColor.opacity(0.75) : Color(nsColor: .separatorColor),
-                        lineWidth: isNewlyAdded ? 1.5 : 1
+                        isNewlyAdded ? Color.primary.opacity(0.28) : Color(nsColor: .separatorColor),
+                        lineWidth: 1
                     )
             )
             .accessibilityLabel("\(label) preset")
@@ -64,7 +66,11 @@ struct KeyRecorderButton: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(.accentColor)
-                .help("Press any key or shortcut (Esc to cancel)")
+                .help(
+                    isGlobalCaptureActive
+                        ? "Press any key or shortcut (Esc to cancel)"
+                        : "Press a key (grant Accessibility & Input Monitoring in Permissions to capture macOS system hotkeys like Mission Control)"
+                )
                 .accessibilityLabel("Record key for \(label)")
             } else {
                 Button {
@@ -75,14 +81,6 @@ struct KeyRecorderButton: View {
                         .frame(minWidth: 68)
                 }
                 .buttonStyle(.bordered)
-                .tint(isNewlyAdded ? .accentColor : nil)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 5)
-                        .stroke(
-                            isNewlyAdded ? Color.accentColor.opacity(0.75) : Color.clear,
-                            lineWidth: 1.25
-                        )
-                )
                 .help("Click to record a keyboard shortcut")
                 .accessibilityLabel("Record key for \(label)")
             }
@@ -94,39 +92,42 @@ struct KeyRecorderButton: View {
 
     private func startRecording() {
         stopRecording()
-        isRecording = true
+        let session = KeyCaptureSession()
+        captureSession = session
+        setRecording(true)
 
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { event in
-            let keyCode = UInt16(event.keyCode)
-            if keyCode == KeyCodeCatalog.escape {
-                stopRecording()
-                return nil
+        session.start(
+            onCaptured: { capturedAction in
+                action = capturedAction
+                onActionConfigured?()
+                setRecording(false)
+                if captureSession === session {
+                    captureSession = nil
+                }
+            },
+            onCancel: {
+                setRecording(false)
+                if captureSession === session {
+                    captureSession = nil
+                }
             }
+        )
 
-            let keyLabel = KeyCodeCatalog.label(for: keyCode)
-            if let modifierFlag = KeyCodeCatalog.modifierFlag(for: keyCode) {
-                action = .modifierKey(keyCode: keyCode, modifier: modifierFlag, label: keyLabel)
-            } else {
-                var modifiers: ModifierFlags = []
-                let flags = event.modifierFlags
-                if flags.contains(.control) { modifiers.insert(.control) }
-                if flags.contains(.option) { modifiers.insert(.option) }
-                if flags.contains(.shift) { modifiers.insert(.shift) }
-                if flags.contains(.command) { modifiers.insert(.command) }
-                action = .key(keyCode: keyCode, modifiers: modifiers, label: keyLabel)
-            }
-
-            onActionConfigured?()
-            stopRecording()
-            return nil
-        }
+        isGlobalCaptureActive = session.isGlobalCaptureActive
     }
 
     private func stopRecording() {
-        if let monitor = keyMonitor {
-            NSEvent.removeMonitor(monitor)
-            keyMonitor = nil
+        let session = captureSession
+        captureSession = nil
+        setRecording(false)
+        session?.cancel()
+    }
+
+    private func setRecording(_ value: Bool) {
+        let changed = isRecording != value
+        isRecording = value
+        if changed {
+            onRecordingChange?(value)
         }
-        isRecording = false
     }
 }

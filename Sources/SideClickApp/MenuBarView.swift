@@ -63,12 +63,18 @@ struct MenuBarView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Text(appState.activeSourceLabel)
-                        .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(profileBadgeColor.opacity(0.18), in: Capsule())
-                        .foregroundStyle(profileBadgeColor)
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(profileBadgeColor)
+                            .frame(width: 6, height: 6)
+                        Text(appState.activeSourceLabel)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                    }
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(Color(nsColor: .controlBackgroundColor), in: Capsule())
                 }
 
                 let displayButtons = appState.activeMappedButtons.isEmpty ? [MouseButton.button4, MouseButton.button5] : appState.activeMappedButtons

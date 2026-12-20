@@ -194,6 +194,7 @@ private struct ButtonMappingsEditor: View {
 
     @State private var escapeMonitor: Any?
     @State private var newlyAddedButtons: Set<Int64> = []
+    @State private var recordingButtons: Set<Int64> = []
 
     private var sortedButtons: [MouseButton] {
         buttonActions.keys.sorted().compactMap { MouseButton(cgButtonNumber: $0) }
@@ -232,34 +233,46 @@ private struct ButtonMappingsEditor: View {
                                 onActionConfigured: {
                                     withAnimation(.easeInOut(duration: 0.2)) {
                                         _ = newlyAddedButtons.remove(button.cgButtonNumber)
+                                        _ = recordingButtons.remove(button.cgButtonNumber)
+                                    }
+                                },
+                                onRecordingChange: { isRecording in
+                                    if isRecording {
+                                        recordingButtons.insert(button.cgButtonNumber)
+                                    } else {
+                                        recordingButtons.remove(button.cgButtonNumber)
                                     }
                                 }
                             )
                             DeleteMappingButton(button: button) {
                                 withAnimation(.easeInOut(duration: 0.2)) {
                                     newlyAddedButtons.remove(button.cgButtonNumber)
+                                    recordingButtons.remove(button.cgButtonNumber)
                                     buttonActions.removeValue(forKey: button.cgButtonNumber)
                                 }
                             }
                         }
 
                         if isNewlyAdded {
-                            Text("Choose a preset from the dropdown, or click Record to bind a hotkey.")
+                            let isRecording = recordingButtons.contains(button.cgButtonNumber)
+                            Text(isRecording
+                                 ? "Press any key or shortcut to bind, or press Esc to cancel."
+                                 : "Choose a preset from the dropdown, or click Record to bind a hotkey.")
                                 .font(.caption)
-                                .foregroundStyle(Color.accentColor)
+                                .foregroundStyle(.secondary)
                                 .padding(.leading, 158)
                         }
                     }
                     .padding(.horizontal, 6)
                     .padding(.vertical, isNewlyAdded ? 6 : 1)
                     .background(
-                        isNewlyAdded ? Color.accentColor.opacity(0.08) : Color.clear,
+                        isNewlyAdded ? Color.primary.opacity(0.05) : Color.clear,
                         in: RoundedRectangle(cornerRadius: 8)
                     )
                     .overlay(
                         RoundedRectangle(cornerRadius: 8)
                             .stroke(
-                                isNewlyAdded ? Color.accentColor.opacity(0.45) : Color.clear,
+                                isNewlyAdded ? Color.primary.opacity(0.15) : Color.clear,
                                 lineWidth: 1
                             )
                     )
@@ -274,7 +287,7 @@ private struct ButtonMappingsEditor: View {
                             .frame(width: 8, height: 8)
                         Text("Press any extra mouse button (M3–M32)…")
                             .font(.caption.weight(.medium))
-                            .foregroundStyle(Color.accentColor)
+                            .foregroundStyle(.primary)
                     }
                     Button("Cancel") {
                         cancelCapture()
@@ -750,7 +763,7 @@ private struct LiveTesterTabView: View {
             }
             Text(subtitle)
                 .font(.caption2.monospaced())
-                .foregroundStyle(isPressed ? activeColor : .secondary)
+                .foregroundStyle(isPressed ? .primary : .secondary)
                 .lineLimit(1)
         }
         .padding(10)
@@ -839,7 +852,7 @@ private struct PermissionsTabView: View {
 
                         permissionRow(
                             title: "Input Monitoring",
-                            description: "Optional — enables raw IOHIDManager mouse button diagnostics in the Live Tester tab.",
+                            description: "Optional — enables raw IOHIDManager mouse diagnostics in Live Tester and reliable recording of macOS system hotkeys (such as Mission Control).",
                             isGranted: appState.permissionManager.isInputMonitoringGranted,
                             primaryButtonTitle: "Request / Open Settings",
                             action: {

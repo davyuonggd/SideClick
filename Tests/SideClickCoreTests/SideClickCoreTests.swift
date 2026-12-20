@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import SideClickCore
 import Testing
@@ -192,6 +193,25 @@ struct HoldStateTrackerTests {
         #expect(tracker.activeCount == 0)
     }
 
+    @Test("System actions emit discrete event on down, consume up, and emit nothing on releaseAll")
+    func systemActionLifecycle() {
+        var tracker = HoldStateTracker()
+
+        let downMC = tracker.mouseDown(buttonNumber: 2, action: .missionControl)
+        #expect(downMC == HoldTransition(shouldConsume: true, syntheticEvent: .systemAction(.missionControl)))
+        #expect(tracker.activeCount == 1)
+        #expect(tracker.mouseUp(buttonNumber: 2) == HoldTransition(shouldConsume: true, syntheticEvent: nil))
+        #expect(tracker.activeCount == 0)
+
+        let downExpose = tracker.mouseDown(buttonNumber: 3, action: .appExpose)
+        #expect(downExpose == HoldTransition(shouldConsume: true, syntheticEvent: .systemAction(.appExpose)))
+        let downDesktop = tracker.mouseDown(buttonNumber: 4, action: .showDesktop)
+        #expect(downDesktop == HoldTransition(shouldConsume: true, syntheticEvent: .systemAction(.showDesktop)))
+        #expect(tracker.activeCount == 2)
+        #expect(tracker.releaseAll().isEmpty)
+        #expect(tracker.activeCount == 0)
+    }
+
     @Test("Pass-through actions are not tracked")
     func passThroughUntracked() {
         var tracker = HoldStateTracker()
@@ -272,6 +292,42 @@ struct KeyCodeCatalogTests {
         #expect(KeyCodeCatalog.label(for: KeyCodeCatalog.f13) == "F13")
         #expect(KeyCodeCatalog.label(for: KeyCodeCatalog.control) == "Left Control")
         #expect(KeyCodeCatalog.label(for: KeyCodeCatalog.shift) == "Left Shift")
+        #expect(KeyCodeCatalog.label(for: KeyCodeCatalog.missionControl) == "Mission Control")
+        #expect(KeyCodeCatalog.label(for: KeyCodeCatalog.launchpad) == "Launchpad")
+    }
+
+    @Test("Maps recorded key codes to native system actions, modifiers, or key shortcuts")
+    func recordedActionMapping() {
+        #expect(KeyCodeCatalog.recordedAction(forKeyCode: KeyCodeCatalog.missionControl, modifiers: []) == .missionControl)
+        #expect(
+            KeyCodeCatalog.recordedAction(
+                forKeyCode: KeyCodeCatalog.upArrow,
+                modifiers: .control,
+                matchedSystemAction: .missionControl
+            ) == .missionControl
+        )
+        #expect(
+            KeyCodeCatalog.recordedAction(
+                forKeyCode: KeyCodeCatalog.upArrow,
+                modifiers: .control,
+                matchedSystemAction: nil
+            ) == .key(keyCode: KeyCodeCatalog.upArrow, modifiers: .control, label: "Up Arrow")
+        )
+        #expect(
+            KeyCodeCatalog.recordedAction(forKeyCode: KeyCodeCatalog.control, modifiers: []) ==
+            .modifierKey(keyCode: KeyCodeCatalog.control, modifier: .control, label: "Left Control")
+        )
+    }
+
+    @Test("Returns expected hardware event flags for arrow, function, special, and regular keys")
+    func hardwareFlags() {
+        #expect(KeyCodeCatalog.hardwareEventFlags(for: KeyCodeCatalog.upArrow) == [.maskNumericPad, .maskSecondaryFn])
+        #expect(KeyCodeCatalog.hardwareEventFlags(for: KeyCodeCatalog.downArrow) == [.maskNumericPad, .maskSecondaryFn])
+        #expect(KeyCodeCatalog.hardwareEventFlags(for: KeyCodeCatalog.f11) == [.maskSecondaryFn])
+        #expect(KeyCodeCatalog.hardwareEventFlags(for: KeyCodeCatalog.f13) == [.maskSecondaryFn])
+        #expect(KeyCodeCatalog.hardwareEventFlags(for: KeyCodeCatalog.missionControl) == [.maskSecondaryFn])
+        #expect(KeyCodeCatalog.hardwareEventFlags(for: KeyCodeCatalog.launchpad) == [.maskSecondaryFn])
+        #expect(KeyCodeCatalog.hardwareEventFlags(for: KeyCodeCatalog.leftBracket).isEmpty)
     }
 
     @Test("Identifies modifier key codes accurately")
@@ -320,6 +376,9 @@ struct ConfigStoreTests {
         config.defaultMapping.setAction(.universalBack, for: .button4)
         config.defaultMapping.setAction(.universalForward, for: .button5)
         config.defaultMapping.setAction(.key(keyCode: KeyCodeCatalog.key9, modifiers: [], label: "9"), for: .middle)
+        config.defaultMapping.setAction(.missionControl, for: .button6)
+        config.defaultMapping.setAction(.appExpose, for: .button7)
+        config.defaultMapping.setAction(.showDesktop, for: .button8)
         config.appProfiles[0].setAction(
             .key(
                 keyCode: KeyCodeCatalog.f13,
@@ -628,5 +687,130 @@ struct HIDDeviceDeduplicatorTests {
         let devices = HIDDeviceDeduplicator.deduplicate(interfaces)
         #expect(devices.map(\.name) == ["MX Master 3S", "Pulsar 8K Dongle"])
         #expect(devices.map(\.buttonCount) == [7, 5])
+    }
+}
+
+@Suite("SymbolicHotkeyMatcher Tests")
+struct SymbolicHotkeyMatcherTests {
+    @Test("Matches custom Mission Control, App Exposé, and Show Desktop bindings with high-bit flags")
+    func matchesCustomBindings() {
+        let dict: [String: Any] = [
+            "32": [
+                "enabled": true,
+                "value": [
+                    "type": "standard",
+                    "parameters": [65535, Int(KeyCodeCatalog.upArrow), 8650752] // 0x840000 = Fn + Control
+                ]
+            ],
+            "33": [
+                "enabled": true,
+                "value": [
+                    "type": "standard",
+                    "parameters": [65535, Int(KeyCodeCatalog.downArrow), 0x000C0000] // Control + Option
+                ]
+            ],
+            "36": [
+                "enabled": true,
+                "value": [
+                    "type": "standard",
+                    "parameters": [65535, Int(KeyCodeCatalog.f11), 0x00100000] // Command
+                ]
+            ]
+        ]
+
+        #expect(
+            SymbolicHotkeyMatcher.matchSystemAction(
+                keyCode: KeyCodeCatalog.upArrow,
+                modifiers: .control,
+                symbolicHotKeys: dict
+            ) == .missionControl
+        )
+        #expect(
+            SymbolicHotkeyMatcher.matchSystemAction(
+                keyCode: KeyCodeCatalog.downArrow,
+                modifiers: [.control, .option],
+                symbolicHotKeys: dict
+            ) == .appExpose
+        )
+        #expect(
+            SymbolicHotkeyMatcher.matchSystemAction(
+                keyCode: KeyCodeCatalog.f11,
+                modifiers: .command,
+                symbolicHotKeys: dict
+            ) == .showDesktop
+        )
+        #expect(
+            SymbolicHotkeyMatcher.matchSystemAction(
+                keyCode: KeyCodeCatalog.f11,
+                modifiers: [],
+                symbolicHotKeys: dict
+            ) == nil
+        )
+    }
+
+    @Test("Respects explicitly disabled symbolic hotkeys")
+    func respectsDisabledEntries() {
+        let dict: [String: Any] = [
+            "32": ["enabled": false],
+            "33": [
+                "enabled": false,
+                "value": [
+                    "type": "standard",
+                    "parameters": [65535, Int(KeyCodeCatalog.downArrow), 0x00040000]
+                ]
+            ]
+        ]
+
+        #expect(
+            SymbolicHotkeyMatcher.matchSystemAction(
+                keyCode: KeyCodeCatalog.upArrow,
+                modifiers: .control,
+                symbolicHotKeys: dict
+            ) == nil
+        )
+        #expect(
+            SymbolicHotkeyMatcher.matchSystemAction(
+                keyCode: KeyCodeCatalog.downArrow,
+                modifiers: .control,
+                symbolicHotKeys: dict
+            ) == nil
+        )
+    }
+
+    @Test("Falls back to macOS defaults when dictionary is present and IDs are omitted")
+    func fallsBackToDefaultsWhenOmitted() {
+        let dict: [String: Any] = [:]
+        #expect(
+            SymbolicHotkeyMatcher.matchSystemAction(
+                keyCode: KeyCodeCatalog.upArrow,
+                modifiers: .control,
+                symbolicHotKeys: dict
+            ) == .missionControl
+        )
+        #expect(
+            SymbolicHotkeyMatcher.matchSystemAction(
+                keyCode: KeyCodeCatalog.downArrow,
+                modifiers: .control,
+                symbolicHotKeys: dict
+            ) == .appExpose
+        )
+        #expect(
+            SymbolicHotkeyMatcher.matchSystemAction(
+                keyCode: KeyCodeCatalog.f11,
+                modifiers: [],
+                symbolicHotKeys: dict
+            ) == .showDesktop
+        )
+    }
+
+    @Test("Returns nil when symbolic hotkeys dictionary is unavailable")
+    func nilDictionaryReturnsNil() {
+        #expect(
+            SymbolicHotkeyMatcher.matchSystemAction(
+                keyCode: KeyCodeCatalog.upArrow,
+                modifiers: .control,
+                symbolicHotKeys: nil
+            ) == nil
+        )
     }
 }

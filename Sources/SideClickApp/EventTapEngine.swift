@@ -1,4 +1,6 @@
+import AppKit
 import CoreGraphics
+import Darwin
 import Foundation
 import Observation
 import SideClickCore
@@ -396,7 +398,7 @@ private final class SharedTapState: @unchecked Sendable {
                 sourceLabel = "Release"
             } else if transition.shouldConsume {
                 actionDescription = "Consumed (Release)"
-                sourceLabel = "Swipe Release"
+                sourceLabel = "Action Release"
             } else {
                 actionDescription = "Pass Through"
                 sourceLabel = ProfileResolver.activeSourceLabel(config: currentConfig, frontmostApp: currentApp)
@@ -437,7 +439,76 @@ private final class SharedTapState: @unchecked Sendable {
             return "Universal Back (Swipe)"
         case .navigationSwipe(.forward):
             return "Universal Forward (Swipe)"
+        case .systemAction(.missionControl):
+            return "Mission Control"
+        case .systemAction(.appExpose):
+            return "App Exposé"
+        case .systemAction(.showDesktop):
+            return "Show Desktop"
         }
+    }
+}
+
+private enum DockActionDispatcher {
+    private typealias CoreDockNotificationFunc = @convention(c) (CFString, Int32) -> Void
+
+    private static let sendNotification: CoreDockNotificationFunc? = {
+        let rtldDefault = UnsafeMutableRawPointer(bitPattern: -2)
+        if let symbol = dlsym(rtldDefault, "CoreDockSendNotification") {
+            return unsafeBitCast(symbol, to: CoreDockNotificationFunc.self)
+        }
+        let hiServicesPath = "/System/Library/Frameworks/ApplicationServices.framework/Versions/A/Frameworks/HIServices.framework/Versions/A/HIServices"
+        if let handle = dlopen(hiServicesPath, RTLD_LAZY),
+           let symbol = dlsym(handle, "CoreDockSendNotification") {
+            return unsafeBitCast(symbol, to: CoreDockNotificationFunc.self)
+        }
+        return nil
+    }()
+
+    static func trigger(_ action: SystemAction) {
+        let notificationName: String
+        switch action {
+        case .missionControl:
+            notificationName = "com.apple.expose.awake"
+        case .appExpose:
+            notificationName = "com.apple.expose.front.awake"
+        case .showDesktop:
+            notificationName = "com.apple.showdesktop.awake"
+        }
+
+        if let sendNotification {
+            sendNotification(notificationName as CFString, 0)
+            return
+        }
+
+        if action == .missionControl {
+            Task { @MainActor in
+                let url = URL(fileURLWithPath: "/System/Applications/Mission Control.app")
+                let config = NSWorkspace.OpenConfiguration()
+                NSWorkspace.shared.openApplication(at: url, configuration: config)
+            }
+        }
+    }
+}
+
+private final class SynthesizedModifierState: @unchecked Sendable {
+    private let lock = NSLock()
+    private var modifiersByKey: [UInt16: ModifierFlags] = [:]
+
+    func set(_ modifiers: ModifierFlags, for keyCode: UInt16) {
+        lock.lock()
+        defer { lock.unlock() }
+        if modifiers.isEmpty {
+            modifiersByKey.removeValue(forKey: keyCode)
+        } else {
+            modifiersByKey[keyCode] = modifiers
+        }
+    }
+
+    func pop(for keyCode: UInt16) -> ModifierFlags {
+        lock.lock()
+        defer { lock.unlock() }
+        return modifiersByKey.removeValue(forKey: keyCode) ?? []
     }
 }
 
@@ -449,42 +520,114 @@ private enum EventSynthesizer {
         .maskCommand
     ]
 
+    private static let modifierDescriptors: [(flag: ModifierFlags, keyCode: UInt16, cgFlag: CGEventFlags)] = [
+        (.control, KeyCodeCatalog.control, .maskControl),
+        (.option, KeyCodeCatalog.option, .maskAlternate),
+        (.shift, KeyCodeCatalog.shift, .maskShift),
+        (.command, KeyCodeCatalog.command, .maskCommand)
+    ]
+
+    private static let synthesizedState = SynthesizedModifierState()
+
     static func post(_ synthetic: SyntheticEvent) {
         let source = CGEventSource(stateID: .hidSystemState)
         let currentFlags = CGEventSource.flagsState(.hidSystemState).intersection(modifierMask)
 
         switch synthetic {
         case let .key(keyCode, modifiers, isDown):
-            guard let event = CGEvent(
-                keyboardEventSource: source,
-                virtualKey: CGKeyCode(keyCode),
-                keyDown: isDown
-            ) else { return }
+            let hardwareFlags = KeyCodeCatalog.hardwareEventFlags(for: keyCode)
 
-            let combinedFlags = currentFlags.union(modifiers.cgEventFlags)
-            event.flags = combinedFlags
-            event.post(tap: .cghidEventTap)
+            if isDown {
+                var toPress: ModifierFlags = []
+                var runningFlags = currentFlags
+
+                for descriptor in modifierDescriptors {
+                    guard modifiers.contains(descriptor.flag),
+                          !currentFlags.contains(descriptor.cgFlag) else {
+                        continue
+                    }
+                    toPress.insert(descriptor.flag)
+                    runningFlags.insert(descriptor.cgFlag)
+                    postModifierTransition(
+                        source: source,
+                        keyCode: descriptor.keyCode,
+                        isDown: true,
+                        flags: runningFlags
+                    )
+                }
+
+                synthesizedState.set(toPress, for: keyCode)
+
+                guard let event = CGEvent(
+                    keyboardEventSource: source,
+                    virtualKey: CGKeyCode(keyCode),
+                    keyDown: true
+                ) else { return }
+
+                event.flags = runningFlags.union(modifiers.cgEventFlags).union(hardwareFlags)
+                event.post(tap: .cghidEventTap)
+            } else {
+                let toRelease = synthesizedState.pop(for: keyCode)
+
+                if let event = CGEvent(
+                    keyboardEventSource: source,
+                    virtualKey: CGKeyCode(keyCode),
+                    keyDown: false
+                ) {
+                    event.flags = currentFlags.union(modifiers.cgEventFlags).union(hardwareFlags)
+                    event.post(tap: .cghidEventTap)
+                }
+
+                var runningFlags = currentFlags
+                for descriptor in modifierDescriptors.reversed() {
+                    guard toRelease.contains(descriptor.flag) else { continue }
+                    runningFlags.remove(descriptor.cgFlag)
+                    postModifierTransition(
+                        source: source,
+                        keyCode: descriptor.keyCode,
+                        isDown: false,
+                        flags: runningFlags
+                    )
+                }
+            }
 
         case let .modifier(keyCode, modifier, isDown):
-            guard let event = CGEvent(
-                keyboardEventSource: source,
-                virtualKey: CGKeyCode(keyCode),
-                keyDown: isDown
-            ) else { return }
-
-            event.type = .flagsChanged
             var updatedFlags = currentFlags
             if isDown {
                 updatedFlags.insert(modifier.cgEventFlags)
             } else {
                 updatedFlags.remove(modifier.cgEventFlags)
             }
-            event.flags = updatedFlags
-            event.post(tap: .cghidEventTap)
+            postModifierTransition(
+                source: source,
+                keyCode: keyCode,
+                isDown: isDown,
+                flags: updatedFlags
+            )
 
         case let .navigationSwipe(direction):
             postNavigationSwipe(direction)
+
+        case let .systemAction(systemAction):
+            DockActionDispatcher.trigger(systemAction)
         }
+    }
+
+    private static func postModifierTransition(
+        source: CGEventSource?,
+        keyCode: UInt16,
+        isDown: Bool,
+        flags: CGEventFlags
+    ) {
+        guard let event = CGEvent(
+            keyboardEventSource: source,
+            virtualKey: CGKeyCode(keyCode),
+            keyDown: isDown
+        ) else { return }
+
+        event.type = .flagsChanged
+        event.flags = flags
+        event.post(tap: .cghidEventTap)
     }
 
     private static func postNavigationSwipe(_ direction: SwipeDirection) {

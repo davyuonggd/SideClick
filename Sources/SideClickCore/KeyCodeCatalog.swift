@@ -1,4 +1,5 @@
 import Carbon.HIToolbox
+import CoreGraphics
 import Foundation
 
 public enum KeyCodeCatalog {
@@ -8,8 +9,17 @@ public enum KeyCodeCatalog {
     public static let key0 = UInt16(kVK_ANSI_0)
     public static let keypad1 = UInt16(kVK_ANSI_Keypad1)
     public static let keypad2 = UInt16(kVK_ANSI_Keypad2)
+    public static let f11 = UInt16(kVK_F11)
     public static let f13 = UInt16(kVK_F13)
     public static let f14 = UInt16(kVK_F14)
+
+    public static let leftArrow = UInt16(kVK_LeftArrow)
+    public static let rightArrow = UInt16(kVK_RightArrow)
+    public static let downArrow = UInt16(kVK_DownArrow)
+    public static let upArrow = UInt16(kVK_UpArrow)
+
+    public static let missionControl: UInt16 = 160
+    public static let launchpad: UInt16 = 131
 
     public static let control = UInt16(kVK_Control)
     public static let rightControl = UInt16(kVK_RightControl)
@@ -48,6 +58,9 @@ public enum KeyCodeCatalog {
         PresetOption(id: "lopt", title: "Left Option (Hold)", action: .modifierKey(keyCode: option, modifier: .option, label: "Left Option")),
         PresetOption(id: "universalBack", title: "Universal Back (Native Swipe)", action: .universalBack),
         PresetOption(id: "universalForward", title: "Universal Forward (Native Swipe)", action: .universalForward),
+        PresetOption(id: "missionControl", title: "Mission Control", action: .missionControl),
+        PresetOption(id: "appExpose", title: "App Exposé (App Windows)", action: .appExpose),
+        PresetOption(id: "showDesktop", title: "Show Desktop", action: .showDesktop),
         PresetOption(id: "browserBack", title: "Browser Back (⌘[)", action: .browserBack),
         PresetOption(id: "browserForward", title: "Browser Forward (⌘])", action: .browserForward),
         PresetOption(id: "passThrough", title: "Pass Through", action: .passThrough)
@@ -65,6 +78,42 @@ public enum KeyCodeCatalog {
             return .command
         default:
             return nil
+        }
+    }
+
+    public static func recordedAction(
+        forKeyCode keyCode: UInt16,
+        modifiers: ModifierFlags,
+        matchedSystemAction: SystemAction? = nil
+    ) -> ButtonAction {
+        if keyCode == missionControl && modifiers.isEmpty {
+            return .missionControl
+        }
+        if let matchedSystemAction {
+            return matchedSystemAction.buttonAction
+        }
+        let keyLabel = label(for: keyCode)
+        if let modifierFlag = modifierFlag(for: keyCode) {
+            return .modifierKey(keyCode: keyCode, modifier: modifierFlag, label: keyLabel)
+        }
+        return .key(keyCode: keyCode, modifiers: modifiers, label: keyLabel)
+    }
+
+    public static func hardwareEventFlags(for keyCode: UInt16) -> CGEventFlags {
+        switch keyCode {
+        case leftArrow, rightArrow, downArrow, upArrow:
+            return [.maskNumericPad, .maskSecondaryFn]
+        case UInt16(kVK_F1), UInt16(kVK_F2), UInt16(kVK_F3), UInt16(kVK_F4),
+             UInt16(kVK_F5), UInt16(kVK_F6), UInt16(kVK_F7), UInt16(kVK_F8),
+             UInt16(kVK_F9), UInt16(kVK_F10), UInt16(kVK_F11), UInt16(kVK_F12),
+             UInt16(kVK_F13), UInt16(kVK_F14), UInt16(kVK_F15), UInt16(kVK_F16),
+             UInt16(kVK_F17), UInt16(kVK_F18), UInt16(kVK_F19),
+             UInt16(kVK_Home), UInt16(kVK_End), UInt16(kVK_PageUp),
+             UInt16(kVK_PageDown), UInt16(kVK_ForwardDelete),
+             missionControl, launchpad:
+            return [.maskSecondaryFn]
+        default:
+            return []
         }
     }
 
@@ -182,6 +231,10 @@ public enum KeyCodeCatalog {
         UInt16(kVK_RightArrow): "Right Arrow",
         UInt16(kVK_DownArrow): "Down Arrow",
         UInt16(kVK_UpArrow): "Up Arrow",
+
+        // Special macOS system keys
+        missionControl: "Mission Control",
+        launchpad: "Launchpad",
 
         // Modifiers
         UInt16(kVK_Control): "Left Control",

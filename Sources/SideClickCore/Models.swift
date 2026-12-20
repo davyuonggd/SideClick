@@ -90,12 +90,29 @@ public struct ModifierFlags: OptionSet, Hashable, Codable, Sendable {
     }
 }
 
+public enum SystemAction: String, Hashable, Codable, Sendable {
+    case missionControl
+    case appExpose
+    case showDesktop
+
+    public var buttonAction: ButtonAction {
+        switch self {
+        case .missionControl: return .missionControl
+        case .appExpose: return .appExpose
+        case .showDesktop: return .showDesktop
+        }
+    }
+}
+
 public enum ButtonAction: Hashable, Codable, Sendable {
     case passThrough
     case universalBack
     case universalForward
     case browserBack
     case browserForward
+    case missionControl
+    case appExpose
+    case showDesktop
     case key(keyCode: UInt16, modifiers: ModifierFlags, label: String)
     case modifierKey(keyCode: UInt16, modifier: ModifierFlags, label: String)
 
@@ -111,6 +128,12 @@ public enum ButtonAction: Hashable, Codable, Sendable {
             return "Browser Back (⌘[)"
         case .browserForward:
             return "Browser Forward (⌘])"
+        case .missionControl:
+            return "Mission Control"
+        case .appExpose:
+            return "App Exposé"
+        case .showDesktop:
+            return "Show Desktop"
         case let .key(_, modifiers, label):
             return "\(modifiers.displayPrefix)\(label)"
         case let .modifierKey(_, _, label):
@@ -130,6 +153,12 @@ public enum ButtonAction: Hashable, Codable, Sendable {
             return "⌘["
         case .browserForward:
             return "⌘]"
+        case .missionControl:
+            return "Mission Control"
+        case .appExpose:
+            return "App Exposé"
+        case .showDesktop:
+            return "Show Desktop"
         case let .key(_, modifiers, label):
             return "\(modifiers.displayPrefix)\(label)"
         case let .modifierKey(_, _, label):

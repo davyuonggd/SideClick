@@ -9,6 +9,7 @@ public enum SyntheticEvent: Hashable, Sendable {
     case key(keyCode: UInt16, modifiers: ModifierFlags, isDown: Bool)
     case modifier(keyCode: UInt16, modifier: ModifierFlags, isDown: Bool)
     case navigationSwipe(SwipeDirection)
+    case systemAction(SystemAction)
 }
 
 public struct HoldTransition: Hashable, Sendable {
@@ -69,6 +70,12 @@ public struct HoldStateTracker: Sendable {
             return isDown ? .navigationSwipe(.back) : nil
         case .universalForward:
             return isDown ? .navigationSwipe(.forward) : nil
+        case .missionControl:
+            return isDown ? .systemAction(.missionControl) : nil
+        case .appExpose:
+            return isDown ? .systemAction(.appExpose) : nil
+        case .showDesktop:
+            return isDown ? .systemAction(.showDesktop) : nil
         case .browserBack:
             return .key(keyCode: KeyCodeCatalog.leftBracket, modifiers: .command, isDown: isDown)
         case .browserForward:
