@@ -407,3 +407,226 @@ struct ConfigStoreTests {
         #expect(reloadedAfterUserChange.defaultMapping.action(for: .button4) == .browserBack)
     }
 }
+
+@Suite("HIDDeviceDeduplicator Tests")
+struct HIDDeviceDeduplicatorTests {
+    @Test("Deduplicates Pulsar primary mouse and vendor-defined interfaces into one device")
+    func deduplicatesVendorSubInterface() {
+        let interfaces = [
+            RawHIDMouseInterface(
+                vendorID: 0x3710,
+                productID: 0x5406,
+                locationID: 0x1140000,
+                name: "Pulsar 8K Dongle",
+                primaryUsagePage: 65285,
+                primaryUsage: 0,
+                buttonCount: 8,
+                fallbackIndex: 0
+            ),
+            RawHIDMouseInterface(
+                vendorID: 0x3710,
+                productID: 0x5406,
+                locationID: 0x1140000,
+                name: "Pulsar 8K Dongle",
+                primaryUsagePage: 1,
+                primaryUsage: 2,
+                buttonCount: 5,
+                fallbackIndex: 1
+            )
+        ]
+
+        let devices = HIDDeviceDeduplicator.deduplicate(interfaces)
+        #expect(devices.count == 1)
+        #expect(devices[0].name == "Pulsar 8K Dongle")
+        #expect(devices[0].buttonCount == 5)
+        #expect(devices[0].id == "\(0x3710)-\(0x5406)-\(0x1140000)")
+    }
+
+    @Test("Keeps distinct physical devices separate and sorted alphabetically")
+    func keepsDistinctDevicesSeparate() {
+        let interfaces = [
+            RawHIDMouseInterface(
+                vendorID: 0x3710,
+                productID: 0x5406,
+                locationID: 0x1140000,
+                name: "Pulsar 8K Dongle",
+                primaryUsagePage: 1,
+                primaryUsage: 2,
+                buttonCount: 5
+            ),
+            RawHIDMouseInterface(
+                vendorID: 0x19f5,
+                productID: 0x2620,
+                locationID: 0x1130000,
+                name: "Air75 V3 Dongle",
+                primaryUsagePage: 1,
+                primaryUsage: 2,
+                buttonCount: 8
+            ),
+            RawHIDMouseInterface(
+                vendorID: 0x303a,
+                productID: 0x8298,
+                locationID: 0x1110000,
+                name: "Creator Micro 2",
+                primaryUsagePage: 1,
+                primaryUsage: 2,
+                buttonCount: 8
+            )
+        ]
+
+        let devices = HIDDeviceDeduplicator.deduplicate(interfaces)
+        #expect(devices.map(\.name) == ["Air75 V3 Dongle", "Creator Micro 2", "Pulsar 8K Dongle"])
+    }
+
+    @Test("Uses max button count when one device exposes multiple primary mouse interfaces")
+    func maxButtonCountAcrossPrimaryCollections() {
+        let interfaces = [
+            RawHIDMouseInterface(
+                vendorID: 0x046d,
+                productID: 0xc092,
+                locationID: 0x1200000,
+                name: "Gaming Mouse",
+                primaryUsagePage: 1,
+                primaryUsage: 2,
+                buttonCount: 5
+            ),
+            RawHIDMouseInterface(
+                vendorID: 0x046d,
+                productID: 0xc092,
+                locationID: 0x1200000,
+                name: "Gaming Mouse",
+                primaryUsagePage: 1,
+                primaryUsage: 2,
+                buttonCount: 12
+            )
+        ]
+
+        let devices = HIDDeviceDeduplicator.deduplicate(interfaces)
+        #expect(devices.count == 1)
+        #expect(devices[0].buttonCount == 12)
+    }
+
+    @Test("Scopes button count to selected device and resolves saved selection across port moves")
+    func scopingAndSavedSelectionResolution() {
+        let keyboard = DetectedMouseDevice(
+            id: "\(0x19f5)-\(0x2620)-\(0x1130000)",
+            name: "Air75 V3 Dongle",
+            buttonCount: 8,
+            vendorID: 0x19f5,
+            productID: 0x2620,
+            locationID: 0x1130000
+        )
+        let pulsarMovedPort = DetectedMouseDevice(
+            id: "\(0x3710)-\(0x5406)-\(0x2250000)",
+            name: "Pulsar 8K Dongle",
+            buttonCount: 5,
+            vendorID: 0x3710,
+            productID: 0x5406,
+            locationID: 0x2250000
+        )
+        let devices = [keyboard, pulsarMovedPort]
+
+        // Exact match returns same ID
+        #expect(
+            HIDDeviceDeduplicator.resolveSavedSelection(savedDeviceID: keyboard.id, devices: devices) == keyboard.id
+        )
+
+        // Moved USB port falls back to unique vendor-product match
+        let oldPulsarID = "\(0x3710)-\(0x5406)-\(0x1140000)"
+        #expect(
+            HIDDeviceDeduplicator.resolveSavedSelection(savedDeviceID: oldPulsarID, devices: devices) == pulsarMovedPort.id
+        )
+
+        // Unplugged device resolves to nil without losing preference
+        let missingID = "\(0x1234)-\(0x5678)-\(0x1110000)"
+        #expect(
+            HIDDeviceDeduplicator.resolveSavedSelection(savedDeviceID: missingID, devices: devices) == nil
+        )
+
+        // Selecting Pulsar scopes grid to 5 buttons even with 8-button keyboard connected
+        #expect(
+            HIDDeviceDeduplicator.scopedButtonCount(
+                devices: devices,
+                selectedDeviceID: pulsarMovedPort.id,
+                highestObservedForScope: 0
+            ) == 5
+        )
+        #expect(
+            HIDDeviceDeduplicator.scopedButtonCount(
+                devices: devices,
+                selectedDeviceID: nil,
+                highestObservedForScope: 0
+            ) == 8
+        )
+    }
+
+    @Test("Filters out keyboard and macro pad virtual mouse interfaces while keeping USB and Bluetooth mice")
+    func filtersKeyboardVirtualMice() {
+        let interfaces = [
+            // Keyboard with Mouse Keys on secondary interface 2
+            RawHIDMouseInterface(
+                vendorID: 0x19f5,
+                productID: 0x2620,
+                locationID: 0x1130000,
+                name: "Air75 V3 Dongle",
+                primaryUsagePage: 1,
+                primaryUsage: 2,
+                buttonCount: 8,
+                usbInterfaceNumber: 2,
+                usbInterface0IsKeyboard: true
+            ),
+            // Macro pad with Mouse Keys on secondary interface 3
+            RawHIDMouseInterface(
+                vendorID: 0x303a,
+                productID: 0x8298,
+                locationID: 0x1110000,
+                name: "Creator Micro 2",
+                primaryUsagePage: 1,
+                primaryUsage: 2,
+                buttonCount: 8,
+                usbInterfaceNumber: 3,
+                usbInterface0IsKeyboard: true
+            ),
+            // Real USB gaming mouse (primary mouse on interface 0)
+            RawHIDMouseInterface(
+                vendorID: 0x3710,
+                productID: 0x5406,
+                locationID: 0x1140000,
+                name: "Pulsar 8K Dongle",
+                primaryUsagePage: 1,
+                primaryUsage: 2,
+                buttonCount: 5,
+                usbInterfaceNumber: 0,
+                usbInterface0IsKeyboard: false
+            ),
+            // Vendor-defined telemetry interface of the same Pulsar dongle
+            RawHIDMouseInterface(
+                vendorID: 0x3710,
+                productID: 0x5406,
+                locationID: 0x1140000,
+                name: "Pulsar 8K Dongle",
+                primaryUsagePage: 65285,
+                primaryUsage: 0,
+                buttonCount: 8,
+                usbInterfaceNumber: 1,
+                usbInterface0IsKeyboard: false
+            ),
+            // Bluetooth mouse (no USB interface number)
+            RawHIDMouseInterface(
+                vendorID: 0x046d,
+                productID: 0xb034,
+                locationID: 0x0,
+                name: "MX Master 3S",
+                primaryUsagePage: 1,
+                primaryUsage: 2,
+                buttonCount: 7,
+                usbInterfaceNumber: nil,
+                usbInterface0IsKeyboard: false
+            )
+        ]
+
+        let devices = HIDDeviceDeduplicator.deduplicate(interfaces)
+        #expect(devices.map(\.name) == ["MX Master 3S", "Pulsar 8K Dongle"])
+        #expect(devices.map(\.buttonCount) == [7, 5])
+    }
+}

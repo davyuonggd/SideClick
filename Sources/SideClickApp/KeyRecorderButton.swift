@@ -5,6 +5,8 @@ import SwiftUI
 struct KeyRecorderButton: View {
     let label: String
     @Binding var action: ButtonAction
+    var isNewlyAdded: Bool = false
+    var onActionConfigured: (() -> Void)? = nil
 
     @State private var isRecording = false
     @State private var keyMonitor: Any?
@@ -16,19 +18,21 @@ struct KeyRecorderButton: View {
                     Button {
                         stopRecording()
                         action = preset.action
+                        onActionConfigured?()
                     } label: {
                         HStack {
                             Text(preset.title)
-                            if preset.action == action {
+                            if !isNewlyAdded && preset.action == action {
                                 Image(systemName: "checkmark")
                             }
                         }
                     }
                 }
             } label: {
-                Text(action.displayName)
+                Text(isNewlyAdded ? "Select Action…" : action.displayName)
+                    .foregroundStyle(isNewlyAdded ? .secondary : .primary)
                     .lineLimit(1)
-                    .frame(minWidth: 118, alignment: .leading)
+                    .frame(minWidth: 118, maxWidth: .infinity, alignment: .leading)
             }
             .menuStyle(.borderlessButton)
             .padding(.horizontal, 8)
@@ -36,24 +40,52 @@ struct KeyRecorderButton: View {
             .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
             .overlay(
                 RoundedRectangle(cornerRadius: 6)
-                    .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
+                    .stroke(
+                        isNewlyAdded ? Color.accentColor.opacity(0.75) : Color(nsColor: .separatorColor),
+                        lineWidth: isNewlyAdded ? 1.5 : 1
+                    )
             )
             .accessibilityLabel("\(label) preset")
 
-            Button {
-                if isRecording {
-                    stopRecording()
-                } else {
-                    startRecording()
-                }
-            } label: {
-                Text(isRecording ? "Press Key…" : "Record")
-                    .font(.caption)
-                    .frame(minWidth: 68)
+            if isNewlyAdded {
+                Text("or")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
             }
-            .buttonStyle(.bordered)
-            .tint(isRecording ? .accentColor : nil)
-            .accessibilityLabel("Record key for \(label)")
+
+            if isRecording {
+                Button {
+                    stopRecording()
+                } label: {
+                    Text("Press Key…")
+                        .font(.caption)
+                        .frame(minWidth: 68)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.accentColor)
+                .help("Press any key or shortcut (Esc to cancel)")
+                .accessibilityLabel("Record key for \(label)")
+            } else {
+                Button {
+                    startRecording()
+                } label: {
+                    Text("Record")
+                        .font(.caption)
+                        .frame(minWidth: 68)
+                }
+                .buttonStyle(.bordered)
+                .tint(isNewlyAdded ? .accentColor : nil)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 5)
+                        .stroke(
+                            isNewlyAdded ? Color.accentColor.opacity(0.75) : Color.clear,
+                            lineWidth: 1.25
+                        )
+                )
+                .help("Click to record a keyboard shortcut")
+                .accessibilityLabel("Record key for \(label)")
+            }
         }
         .onDisappear {
             stopRecording()
@@ -84,6 +116,7 @@ struct KeyRecorderButton: View {
                 action = .key(keyCode: keyCode, modifiers: modifiers, label: keyLabel)
             }
 
+            onActionConfigured?()
             stopRecording()
             return nil
         }

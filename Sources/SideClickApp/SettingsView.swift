@@ -193,6 +193,7 @@ private struct ButtonMappingsEditor: View {
     @Binding var activeCaptureOwnerID: String?
 
     @State private var escapeMonitor: Any?
+    @State private var newlyAddedButtons: Set<Int64> = []
 
     private var sortedButtons: [MouseButton] {
         buttonActions.keys.sorted().compactMap { MouseButton(cgButtonNumber: $0) }
@@ -216,26 +217,52 @@ private struct ButtonMappingsEditor: View {
                     .padding(.vertical, 4)
             } else {
                 ForEach(sortedButtons) { button in
-                    HStack(spacing: 8) {
-                        Text(button.displayName)
-                            .frame(width: 150, alignment: .leading)
-                        Spacer()
-                        KeyRecorderButton(
-                            label: "\(mappingTitle) \(button.shortName)",
-                            action: Binding(
-                                get: { buttonActions[button.cgButtonNumber] ?? .passThrough },
-                                set: { buttonActions[button.cgButtonNumber] = $0 }
+                    let isNewlyAdded = newlyAddedButtons.contains(button.cgButtonNumber)
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(spacing: 8) {
+                            Text(button.displayName)
+                                .frame(width: 150, alignment: .leading)
+                            KeyRecorderButton(
+                                label: "\(mappingTitle) \(button.shortName)",
+                                action: Binding(
+                                    get: { buttonActions[button.cgButtonNumber] ?? .passThrough },
+                                    set: { buttonActions[button.cgButtonNumber] = $0 }
+                                ),
+                                isNewlyAdded: isNewlyAdded,
+                                onActionConfigured: {
+                                    withAnimation(.easeInOut(duration: 0.2)) {
+                                        _ = newlyAddedButtons.remove(button.cgButtonNumber)
+                                    }
+                                }
                             )
-                        )
-                        Button {
-                            buttonActions.removeValue(forKey: button.cgButtonNumber)
-                        } label: {
-                            Image(systemName: "minus.circle")
-                                .foregroundStyle(.secondary)
+                            DeleteMappingButton(button: button) {
+                                withAnimation(.easeInOut(duration: 0.2)) {
+                                    newlyAddedButtons.remove(button.cgButtonNumber)
+                                    buttonActions.removeValue(forKey: button.cgButtonNumber)
+                                }
+                            }
                         }
-                        .buttonStyle(.borderless)
-                        .help("Remove mapping (returns \(button.shortName) to Pass Through)")
+
+                        if isNewlyAdded {
+                            Text("Choose a preset from the dropdown, or click Record to bind a hotkey.")
+                                .font(.caption)
+                                .foregroundStyle(Color.accentColor)
+                                .padding(.leading, 158)
+                        }
                     }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, isNewlyAdded ? 6 : 1)
+                    .background(
+                        isNewlyAdded ? Color.accentColor.opacity(0.08) : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 8)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(
+                                isNewlyAdded ? Color.accentColor.opacity(0.45) : Color.clear,
+                                lineWidth: 1
+                            )
+                    )
                 }
             }
 
@@ -307,7 +334,10 @@ private struct ButtonMappingsEditor: View {
 
     private func addButton(_ button: MouseButton) {
         if buttonActions[button.cgButtonNumber] == nil {
-            buttonActions[button.cgButtonNumber] = .passThrough
+            withAnimation(.easeInOut(duration: 0.2)) {
+                buttonActions[button.cgButtonNumber] = .passThrough
+                newlyAddedButtons.insert(button.cgButtonNumber)
+            }
         }
     }
 
@@ -345,6 +375,31 @@ private struct ButtonMappingsEditor: View {
             NSEvent.removeMonitor(monitor)
             escapeMonitor = nil
         }
+    }
+}
+
+private struct DeleteMappingButton: View {
+    let button: MouseButton
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(role: .destructive, action: action) {
+            Image(systemName: isHovered ? "minus.circle.fill" : "minus.circle")
+                .foregroundStyle(isHovered ? Color.red : Color.red.opacity(0.8))
+                .padding(3)
+                .background(
+                    isHovered ? Color.red.opacity(0.14) : Color.clear,
+                    in: Circle()
+                )
+                .contentShape(Circle())
+        }
+        .buttonStyle(.borderless)
+        .onHover { isHovered = $0 }
+        .onDisappear { isHovered = false }
+        .help("Remove mapping (returns \(button.shortName) to Pass Through)")
+        .accessibilityLabel("Remove \(button.shortName) mapping")
     }
 }
 
@@ -468,7 +523,7 @@ private struct LiveTesterTabView: View {
     @State private var testFieldText = ""
 
     private var displayedButtonNumbers: [Int] {
-        let maxFromHID = appState.hidInspector.maxDetectedButtonCount
+        let maxFromHID = appState.hidInspector.scopedDetectedButtonCount
         let maxFromTap = appState.eventTapEngine.pressedButtons.map(\.displayNumber).max() ?? 0
         let maxFromMapped = appState.activeMappedButtons.map(\.displayNumber).max() ?? 0
         let upperBound = min(max(maxFromHID, maxFromTap, maxFromMapped, 5), 32)
@@ -477,24 +532,47 @@ private struct LiveTesterTabView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            // Connected mice summary with detected button counts
+            // Interactive connected device filter pills
             if !appState.hidInspector.connectedMice.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(appState.hidInspector.connectedMice) { device in
-                            HStack(spacing: 6) {
-                                Image(systemName: "computermouse")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                Text(device.buttonCount > 0
-                                     ? "\(device.name) (\(device.buttonCount) buttons)"
-                                     : device.name)
-                                    .font(.caption.weight(.medium))
+                VStack(alignment: .leading, spacing: 6) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            if appState.hidInspector.connectedMice.count > 1 {
+                                DeviceFilterPill(
+                                    title: "All",
+                                    systemImage: "computermouse.fill",
+                                    isSelected: appState.hidInspector.selectedDeviceID == nil
+                                ) {
+                                    appState.hidInspector.selectDevice(id: nil)
+                                }
                             }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(Color(nsColor: .controlBackgroundColor), in: Capsule())
+
+                            ForEach(appState.hidInspector.connectedMice) { device in
+                                let isSingleDevice = appState.hidInspector.connectedMice.count == 1
+                                let isSelected = isSingleDevice || appState.hidInspector.selectedDeviceID == device.id
+                                let label = device.buttonCount > 0
+                                    ? "\(device.name) (\(device.buttonCount) buttons)"
+                                    : device.name
+                                DeviceFilterPill(
+                                    title: label,
+                                    systemImage: "computermouse",
+                                    isSelected: isSelected
+                                ) {
+                                    if isSingleDevice {
+                                        appState.hidInspector.selectDevice(id: device.id)
+                                    } else {
+                                        appState.hidInspector.selectDevice(id: isSelected ? nil : device.id)
+                                    }
+                                }
+                            }
                         }
+                        .padding(.vertical, 1)
+                    }
+
+                    if appState.hidInspector.connectedMice.count > 1 {
+                        Text("Click a mouse to filter Live Tester.")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
                     }
                 }
             }
@@ -507,7 +585,7 @@ private struct LiveTesterTabView: View {
                 ) {
                     ForEach(displayedButtonNumbers, id: \.self) { displayNumber in
                         if displayNumber <= 2 {
-                            let isPressed = appState.hidInspector.pressedHIDButtons.contains(UInt32(displayNumber))
+                            let isPressed = appState.hidInspector.scopedPressedHIDButtons.contains(UInt32(displayNumber))
                             buttonIndicator(
                                 title: displayNumber == 1 ? "Left Click (M1)" : "Right Click (M2)",
                                 subtitle: "Protected (OS)",
@@ -516,7 +594,7 @@ private struct LiveTesterTabView: View {
                             )
                         } else if let button = MouseButton(displayNumber: displayNumber) {
                             let isPressed = appState.eventTapEngine.pressedButtons.contains(button)
-                                || appState.hidInspector.pressedHIDButtons.contains(UInt32(displayNumber))
+                                || appState.hidInspector.scopedPressedHIDButtons.contains(UInt32(displayNumber))
                             buttonIndicator(
                                 title: button.displayName,
                                 subtitle: appState.resolvedAction(for: button).action.displayName,
@@ -612,6 +690,14 @@ private struct LiveTesterTabView: View {
                             Text("No HID mice detected yet.")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
+                        } else if let selected = appState.hidInspector.selectedDevice {
+                            let detail = selected.buttonCount > 0
+                                ? "\(selected.name) (\(selected.buttonCount) buttons)"
+                                : selected.name
+                            Text("Showing: \(detail)")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
                         } else {
                             let summary = appState.hidInspector.connectedMice
                                 .map { $0.buttonCount > 0 ? "\($0.name) (\($0.buttonCount))" : $0.name }
@@ -622,7 +708,7 @@ private struct LiveTesterTabView: View {
                                 .lineLimit(2)
                         }
 
-                        List(appState.hidInspector.recentEvents) { entry in
+                        List(appState.hidInspector.scopedRecentEvents) { entry in
                             HStack(spacing: 6) {
                                 Text(entry.buttonLabel)
                                     .font(.caption.bold().monospaced())
@@ -677,6 +763,56 @@ private struct LiveTesterTabView: View {
             RoundedRectangle(cornerRadius: 8)
                 .stroke(isPressed ? activeColor : Color(nsColor: .separatorColor), lineWidth: 1)
         )
+    }
+}
+
+private struct DeviceFilterPill: View {
+    let title: String
+    let systemImage: String
+    let isSelected: Bool
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: systemImage)
+                    .font(.caption)
+                    .foregroundStyle(isSelected ? Color.white : Color.secondary)
+                Text(title)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(isSelected ? Color.white : Color.primary)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(backgroundColor, in: Capsule())
+            .overlay(
+                Capsule()
+                    .stroke(borderColor, lineWidth: 1)
+            )
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .onDisappear { isHovered = false }
+    }
+
+    private var backgroundColor: Color {
+        if isSelected {
+            return .accentColor
+        }
+        if isHovered {
+            return Color.primary.opacity(0.10)
+        }
+        return Color(nsColor: .controlBackgroundColor)
+    }
+
+    private var borderColor: Color {
+        if isSelected {
+            return .accentColor
+        }
+        return Color(nsColor: .separatorColor).opacity(isHovered ? 0.9 : 0.6)
     }
 }
 

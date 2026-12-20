@@ -2,16 +2,12 @@ import Foundation
 import IOKit
 import IOKit.hid
 import Observation
-
-struct DetectedMouseDevice: Identifiable, Hashable, Sendable {
-    let id: String
-    let name: String
-    let buttonCount: Int
-}
+import SideClickCore
 
 struct HIDLogEntry: Identifiable, Sendable {
     let id = UUID()
     let timestamp: Date
+    let deviceID: String
     let deviceName: String
     let usage: UInt32
     let isPressed: Bool
@@ -24,16 +20,82 @@ struct HIDLogEntry: Identifiable, Sendable {
 @MainActor
 @Observable
 final class HIDInspector {
+    private static let selectedDeviceDefaultsKey = "SideClick.selectedLiveTesterDeviceID"
+    private static let maxEntries = 80
+
     private(set) var isRunning: Bool = false
     private(set) var connectedMice: [DetectedMouseDevice] = []
-    private(set) var pressedHIDButtons: Set<UInt32> = []
-    private(set) var highestObservedButtonUsage: UInt32 = 5
+    private(set) var selectedDeviceID: String? = nil
+    private(set) var pressedHIDButtonsByDevice: [String: Set<UInt32>] = [:]
+    private(set) var highestObservedButtonByDevice: [String: UInt32] = [:]
     private(set) var recentEvents: [HIDLogEntry] = []
     private(set) var lastError: String?
 
+    @ObservationIgnored
+    private var savedDeviceID: String?
+
+    @ObservationIgnored
+    private var primaryMouseDeviceIDs: Set<String> = []
+
+    @ObservationIgnored
+    private var connectedDeviceIDs: Set<String> = []
+
+    @ObservationIgnored
+    private var manager: IOHIDManager?
+
+    init() {
+        self.savedDeviceID = UserDefaults.standard.string(forKey: Self.selectedDeviceDefaultsKey)
+    }
+
+    var selectedDevice: DetectedMouseDevice? {
+        guard let selectedDeviceID else { return nil }
+        return connectedMice.first(where: { $0.id == selectedDeviceID })
+    }
+
+    var scopedPressedHIDButtons: Set<UInt32> {
+        if let selectedDeviceID {
+            return pressedHIDButtonsByDevice[selectedDeviceID] ?? []
+        }
+        return pressedHIDButtonsByDevice.values.reduce(into: Set<UInt32>()) { result, buttons in
+            result.formUnion(buttons)
+        }
+    }
+
+    var scopedRecentEvents: [HIDLogEntry] {
+        guard let selectedDeviceID else { return recentEvents }
+        return recentEvents.filter { $0.deviceID == selectedDeviceID }
+    }
+
+    var scopedDetectedButtonCount: Int {
+        let highestObserved: Int
+        if let selectedDeviceID {
+            highestObserved = Int(highestObservedButtonByDevice[selectedDeviceID] ?? 0)
+        } else {
+            highestObserved = Int(highestObservedButtonByDevice.values.max() ?? 0)
+        }
+
+        return HIDDeviceDeduplicator.scopedButtonCount(
+            devices: connectedMice,
+            selectedDeviceID: selectedDeviceID,
+            highestObservedForScope: highestObserved
+        )
+    }
+
     var maxDetectedButtonCount: Int {
-        let maxCount = max(5, connectedMice.map(\.buttonCount).max() ?? 0, Int(highestObservedButtonUsage))
-        return min(maxCount, 32)
+        scopedDetectedButtonCount
+    }
+
+    func selectDevice(id: String?) {
+        savedDeviceID = id
+        if let id {
+            UserDefaults.standard.set(id, forKey: Self.selectedDeviceDefaultsKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: Self.selectedDeviceDefaultsKey)
+        }
+        selectedDeviceID = HIDDeviceDeduplicator.resolveSavedSelection(
+            savedDeviceID: savedDeviceID,
+            devices: connectedMice
+        )
     }
 
     nonisolated static func label(for usage: UInt32) -> String {
@@ -46,11 +108,6 @@ final class HIDInspector {
         default: return "Btn \(usage) (M\(usage))"
         }
     }
-
-    @ObservationIgnored
-    private var manager: IOHIDManager?
-
-    private static let maxEntries = 40
 
     func start() {
         guard !isRunning else { return }
@@ -95,12 +152,12 @@ final class HIDInspector {
 
         manager = nil
         isRunning = false
-        pressedHIDButtons.removeAll()
+        pressedHIDButtonsByDevice.removeAll()
     }
 
     func clearLogs() {
         recentEvents.removeAll()
-        pressedHIDButtons.removeAll()
+        pressedHIDButtonsByDevice.removeAll()
     }
 
     fileprivate func handleDevicesChanged() {
@@ -108,18 +165,38 @@ final class HIDInspector {
         refreshDeviceList(manager)
     }
 
-    fileprivate func recordButtonEvent(deviceName: String, usage: UInt32, isPressed: Bool) {
-        if isPressed {
-            pressedHIDButtons.insert(usage)
-        } else {
-            pressedHIDButtons.remove(usage)
+    fileprivate func recordButtonEvent(
+        deviceID: String,
+        deviceName: String,
+        primaryUsagePage: UInt32,
+        primaryUsage: UInt32,
+        usage: UInt32,
+        isPressed: Bool
+    ) {
+        guard connectedDeviceIDs.contains(deviceID) else { return }
+
+        let isPrimaryMouse = primaryUsagePage == UInt32(kHIDPage_GenericDesktop)
+            && primaryUsage == UInt32(kHIDUsage_GD_Mouse)
+        if primaryMouseDeviceIDs.contains(deviceID) && !isPrimaryMouse {
+            return
         }
-        if usage > highestObservedButtonUsage {
-            highestObservedButtonUsage = min(usage, 32)
+
+        var buttons = pressedHIDButtonsByDevice[deviceID] ?? []
+        if isPressed {
+            buttons.insert(usage)
+        } else {
+            buttons.remove(usage)
+        }
+        pressedHIDButtonsByDevice[deviceID] = buttons
+
+        let cappedUsage = min(usage, 32)
+        if cappedUsage > (highestObservedButtonByDevice[deviceID] ?? 0) {
+            highestObservedButtonByDevice[deviceID] = cappedUsage
         }
 
         let entry = HIDLogEntry(
             timestamp: Date(),
+            deviceID: deviceID,
             deviceName: deviceName,
             usage: usage,
             isPressed: isPressed
@@ -134,23 +211,144 @@ final class HIDInspector {
     private func refreshDeviceList(_ hidManager: IOHIDManager) {
         guard let deviceSet = IOHIDManagerCopyDevices(hidManager) as? Set<IOHIDDevice> else {
             connectedMice = []
+            primaryMouseDeviceIDs = []
+            connectedDeviceIDs = []
+            selectedDeviceID = nil
             return
         }
 
-        let devices = deviceSet
+        let rawInterfaces = deviceSet
             .enumerated()
-            .map { index, device -> DetectedMouseDevice in
+            .map { index, device -> RawHIDMouseInterface in
                 let name = Self.productName(for: device)
                 let buttonCount = Self.buttonCount(for: device)
-                let location = (IOHIDDeviceGetProperty(device, kIOHIDLocationIDKey as CFString) as? NSNumber)?.intValue ?? index
-                return DetectedMouseDevice(
-                    id: "\(name)-\(location)-\(buttonCount)",
+                let vendorID = Self.intProperty(kIOHIDVendorIDKey, for: device)
+                let productID = Self.intProperty(kIOHIDProductIDKey, for: device)
+                let locationID = Self.intProperty(kIOHIDLocationIDKey, for: device)
+                let primaryUsagePage = Self.uint32Property(kIOHIDPrimaryUsagePageKey, for: device)
+                let primaryUsage = Self.uint32Property(kIOHIDPrimaryUsageKey, for: device)
+                let usbInfo = Self.usbInterfaceInfo(for: device)
+                return RawHIDMouseInterface(
+                    vendorID: vendorID,
+                    productID: productID,
+                    locationID: locationID,
                     name: name,
-                    buttonCount: buttonCount
+                    primaryUsagePage: primaryUsagePage,
+                    primaryUsage: primaryUsage,
+                    buttonCount: buttonCount,
+                    fallbackIndex: index,
+                    usbInterfaceNumber: usbInfo.interfaceNumber,
+                    usbInterface0IsKeyboard: usbInfo.interface0IsKeyboard
                 )
             }
-            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-        connectedMice = devices
+
+        primaryMouseDeviceIDs = Set(rawInterfaces.filter(\.isPrimaryMouseInterface).map(\.physicalDeviceID))
+        connectedMice = HIDDeviceDeduplicator.deduplicate(rawInterfaces)
+        connectedDeviceIDs = Set(connectedMice.map(\.id))
+        selectedDeviceID = HIDDeviceDeduplicator.resolveSavedSelection(
+            savedDeviceID: savedDeviceID,
+            devices: connectedMice
+        )
+    }
+
+    private static func usbInterfaceInfo(for device: IOHIDDevice) -> (interfaceNumber: Int?, interface0IsKeyboard: Bool) {
+        let service = IOHIDDeviceGetService(device)
+        guard service != 0 else { return (nil, false) }
+
+        let parentSearchOpts = IOOptionBits(kIORegistryIterateRecursively | kIORegistryIterateParents)
+        let interfaceNumber = (IORegistryEntrySearchCFProperty(
+            service,
+            kIOServicePlane,
+            "bInterfaceNumber" as CFString,
+            kCFAllocatorDefault,
+            parentSearchOpts
+        ) as? NSNumber)?.intValue
+
+        guard let interfaceNumber, interfaceNumber != 0 else {
+            return (interfaceNumber, false)
+        }
+
+        let usbDevice = findAncestor(of: service, conformingTo: "IOUSBHostDevice")
+        guard usbDevice != 0 else { return (interfaceNumber, false) }
+        defer { IOObjectRelease(usbDevice) }
+
+        var iterator: io_iterator_t = 0
+        guard IORegistryEntryGetChildIterator(usbDevice, kIOServicePlane, &iterator) == KERN_SUCCESS else {
+            return (interfaceNumber, false)
+        }
+        defer { IOObjectRelease(iterator) }
+
+        var interface0IsKeyboard = false
+        var child = IOIteratorNext(iterator)
+        while child != 0 {
+            defer {
+                IOObjectRelease(child)
+                child = IOIteratorNext(iterator)
+            }
+
+            guard let childIfNum = (IORegistryEntryCreateCFProperty(
+                child,
+                "bInterfaceNumber" as CFString,
+                kCFAllocatorDefault,
+                0
+            )?.takeRetainedValue() as? NSNumber)?.intValue,
+            childIfNum == 0 else {
+                continue
+            }
+
+            let protocolValue = (IORegistryEntryCreateCFProperty(
+                child,
+                "bInterfaceProtocol" as CFString,
+                kCFAllocatorDefault,
+                0
+            )?.takeRetainedValue() as? NSNumber)?.intValue
+
+            if protocolValue == 1 {
+                interface0IsKeyboard = true
+                break
+            }
+
+            let childSearchOpts = IOOptionBits(kIORegistryIterateRecursively)
+            let usagePage = (IORegistryEntrySearchCFProperty(
+                child,
+                kIOServicePlane,
+                kIOHIDPrimaryUsagePageKey as CFString,
+                kCFAllocatorDefault,
+                childSearchOpts
+            ) as? NSNumber)?.intValue
+            let usage = (IORegistryEntrySearchCFProperty(
+                child,
+                kIOServicePlane,
+                kIOHIDPrimaryUsageKey as CFString,
+                kCFAllocatorDefault,
+                childSearchOpts
+            ) as? NSNumber)?.intValue
+
+            if usagePage == kHIDPage_GenericDesktop && usage == kHIDUsage_GD_Keyboard {
+                interface0IsKeyboard = true
+                break
+            }
+        }
+
+        return (interfaceNumber, interface0IsKeyboard)
+    }
+
+    private static func findAncestor(of entry: io_registry_entry_t, conformingTo className: String) -> io_registry_entry_t {
+        var current = entry
+        IOObjectRetain(current)
+        while current != 0 {
+            if IOObjectConformsTo(current, className) != 0 {
+                return current
+            }
+            var parent: io_registry_entry_t = 0
+            let status = IORegistryEntryGetParentEntry(current, kIOServicePlane, &parent)
+            IOObjectRelease(current)
+            if status != KERN_SUCCESS {
+                return 0
+            }
+            current = parent
+        }
+        return 0
     }
 
     private static func buttonCount(for device: IOHIDDevice) -> Int {
@@ -177,6 +375,23 @@ final class HIDInspector {
             }
         }
         return max(usages.count, Int(maxUsage))
+    }
+
+    nonisolated fileprivate static func intProperty(_ key: String, for device: IOHIDDevice) -> Int {
+        (IOHIDDeviceGetProperty(device, key as CFString) as? NSNumber)?.intValue ?? 0
+    }
+
+    nonisolated fileprivate static func uint32Property(_ key: String, for device: IOHIDDevice) -> UInt32 {
+        (IOHIDDeviceGetProperty(device, key as CFString) as? NSNumber)?.uint32Value ?? 0
+    }
+
+    nonisolated fileprivate static func deviceID(for device: IOHIDDevice) -> String {
+        HIDDeviceDeduplicator.physicalDeviceID(
+            vendorID: intProperty(kIOHIDVendorIDKey, for: device),
+            productID: intProperty(kIOHIDProductIDKey, for: device),
+            locationID: intProperty(kIOHIDLocationIDKey, for: device),
+            name: productName(for: device)
+        )
     }
 
     nonisolated fileprivate static func productName(for device: IOHIDDevice) -> String {
@@ -231,10 +446,20 @@ private func hidInputValueCallback(
 
     let isPressed = IOHIDValueGetIntegerValue(value) != 0
     let device = IOHIDElementGetDevice(element)
+    let deviceID = HIDInspector.deviceID(for: device)
     let deviceName = HIDInspector.productName(for: device)
+    let primaryUsagePage = HIDInspector.uint32Property(kIOHIDPrimaryUsagePageKey, for: device)
+    let primaryUsage = HIDInspector.uint32Property(kIOHIDPrimaryUsageKey, for: device)
 
     let inspector = Unmanaged<HIDInspector>.fromOpaque(context).takeUnretainedValue()
     MainActor.assumeIsolated {
-        inspector.recordButtonEvent(deviceName: deviceName, usage: usage, isPressed: isPressed)
+        inspector.recordButtonEvent(
+            deviceID: deviceID,
+            deviceName: deviceName,
+            primaryUsagePage: primaryUsagePage,
+            primaryUsage: primaryUsage,
+            usage: usage,
+            isPressed: isPressed
+        )
     }
 }
