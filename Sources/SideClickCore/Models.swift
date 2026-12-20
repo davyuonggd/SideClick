@@ -380,23 +380,17 @@ public struct AppConfiguration: Hashable, Codable, Sendable {
 
     public var schemaVersion: Int
     public var isEnabled: Bool
-    public var forceGlobalOverride: Bool
-    public var globalOverrideMapping: SimpleMapping
     public var defaultMapping: SimpleMapping
     public var appProfiles: [AppProfile]
 
     public init(
         schemaVersion: Int = AppConfiguration.currentSchemaVersion,
         isEnabled: Bool = true,
-        forceGlobalOverride: Bool = false,
-        globalOverrideMapping: SimpleMapping,
         defaultMapping: SimpleMapping,
         appProfiles: [AppProfile]
     ) {
         self.schemaVersion = schemaVersion
         self.isEnabled = isEnabled
-        self.forceGlobalOverride = forceGlobalOverride
-        self.globalOverrideMapping = globalOverrideMapping
         self.defaultMapping = defaultMapping
         self.appProfiles = appProfiles
     }
@@ -404,8 +398,6 @@ public struct AppConfiguration: Hashable, Codable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case schemaVersion
         case isEnabled
-        case forceGlobalOverride
-        case globalOverrideMapping
         case defaultMapping
         case appProfiles
     }
@@ -414,8 +406,6 @@ public struct AppConfiguration: Hashable, Codable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let decodedVersion = try container.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 1
         self.isEnabled = try container.decode(Bool.self, forKey: .isEnabled)
-        self.forceGlobalOverride = try container.decode(Bool.self, forKey: .forceGlobalOverride)
-        self.globalOverrideMapping = try container.decode(SimpleMapping.self, forKey: .globalOverrideMapping)
         var decodedDefault = try container.decode(SimpleMapping.self, forKey: .defaultMapping)
         self.appProfiles = try container.decode([AppProfile].self, forKey: .appProfiles)
 
@@ -454,19 +444,6 @@ public struct AppConfiguration: Hashable, Codable, Sendable {
         return AppConfiguration(
             schemaVersion: Self.currentSchemaVersion,
             isEnabled: true,
-            forceGlobalOverride: false,
-            globalOverrideMapping: SimpleMapping(
-                button4Action: .key(
-                    keyCode: KeyCodeCatalog.leftBracket,
-                    modifiers: [],
-                    label: KeyCodeCatalog.label(for: KeyCodeCatalog.leftBracket)
-                ),
-                button5Action: .key(
-                    keyCode: KeyCodeCatalog.rightBracket,
-                    modifiers: [],
-                    label: KeyCodeCatalog.label(for: KeyCodeCatalog.rightBracket)
-                )
-            ),
             defaultMapping: SimpleMapping(
                 button4Action: .universalBack,
                 button5Action: .universalForward

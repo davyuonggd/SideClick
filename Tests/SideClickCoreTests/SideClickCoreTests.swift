@@ -8,7 +8,6 @@ struct ProfileResolverTests {
     func masterDisabled() {
         var config = AppConfiguration.makeDefault()
         config.isEnabled = false
-        config.forceGlobalOverride = true
 
         let app = FrontmostAppInfo(
             bundleIdentifier: "com.grindinggear.PathOfExile2",
@@ -22,26 +21,6 @@ struct ProfileResolverTests {
         #expect(m4.action == .passThrough)
         #expect(m4.sourceLabel == "Paused")
         #expect(m5.action == .passThrough)
-    }
-
-    @Test("Global override takes precedence over matched profile")
-    func globalOverridePrecedence() {
-        var config = AppConfiguration.makeDefault()
-        config.forceGlobalOverride = true
-        config.globalOverrideMapping = SimpleMapping(
-            button4Action: .key(keyCode: KeyCodeCatalog.key9, modifiers: [], label: "9"),
-            button5Action: .key(keyCode: KeyCodeCatalog.key0, modifiers: [], label: "0")
-        )
-
-        let poe2 = FrontmostAppInfo(
-            bundleIdentifier: "com.grindinggear.PathOfExile2",
-            processName: "PathOfExileClient",
-            localizedName: "Path of Exile 2"
-        )
-
-        let decision = ProfileResolver.resolve(button: .button4, config: config, frontmostApp: poe2)
-        #expect(decision.sourceLabel == "Global Override")
-        #expect(decision.action == .key(keyCode: KeyCodeCatalog.key9, modifiers: [], label: "9"))
     }
 
     @Test("Matches native Path of Exile 2 profile across common names and bundle IDs")
@@ -327,7 +306,6 @@ struct ConfigStoreTests {
         let loaded = store.load()
 
         #expect(loaded.isEnabled == true)
-        #expect(loaded.forceGlobalOverride == false)
         #expect(loaded.appProfiles.contains(where: { $0.name == "Path of Exile 2" }))
         #expect(FileManager.default.fileExists(atPath: url.path))
     }
@@ -339,7 +317,6 @@ struct ConfigStoreTests {
 
         let store = ConfigStore(fileURL: url)
         var config = AppConfiguration.makeDefault()
-        config.forceGlobalOverride = true
         config.defaultMapping.setAction(.universalBack, for: .button4)
         config.defaultMapping.setAction(.universalForward, for: .button5)
         config.defaultMapping.setAction(.key(keyCode: KeyCodeCatalog.key9, modifiers: [], label: "9"), for: .middle)

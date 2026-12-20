@@ -69,41 +69,13 @@ private struct ProfilesTabView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                // Global Override Card
-                GroupBox {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Global Override (Force Active Everywhere)")
-                                    .font(.headline)
-                                Text("Applies these bindings in every app regardless of frontmost window.")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Toggle("", isOn: $appState.config.forceGlobalOverride)
-                                .labelsHidden()
-                        }
-
-                        ButtonMappingsEditor(
-                            ownerID: "global",
-                            mappingTitle: "Global Override",
-                            buttonActions: $appState.config.globalOverrideMapping.buttonActions,
-                            eventTapEngine: appState.eventTapEngine,
-                            detectedMaxButton: appState.hidInspector.maxDetectedButtonCount,
-                            activeCaptureOwnerID: $activeCaptureOwnerID
-                        )
-                    }
-                    .padding(6)
-                }
-
                 // Default Profile Card
                 GroupBox {
                     VStack(alignment: .leading, spacing: 10) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Default (Desktop & Browsers)")
                                 .font(.headline)
-                            Text("Used when no per-app profile matches and Global Override is off.")
+                            Text("Used when no per-app profile matches.")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -560,7 +532,7 @@ private struct LiveTesterTabView: View {
             // Key reception test field
             GroupBox("Key Reception Test Field") {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Click inside this box, enable Global Override in the menu bar (or Profiles tab), and press any mapped mouse button (M3–M32) to confirm synthesized actions arrive.")
+                    Text("Click inside this box and press any mouse button mapped to a key (M3–M32) to confirm synthesized key presses arrive.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     HStack {

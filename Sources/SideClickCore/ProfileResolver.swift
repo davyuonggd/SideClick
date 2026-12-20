@@ -20,13 +20,6 @@ public enum ProfileResolver {
             return ResolvedButtonDecision(action: .passThrough, sourceLabel: "Paused")
         }
 
-        if config.forceGlobalOverride {
-            return ResolvedButtonDecision(
-                action: config.globalOverrideMapping.action(for: button),
-                sourceLabel: "Global Override"
-            )
-        }
-
         if let app = frontmostApp,
            let matchedProfile = config.appProfiles.first(where: { $0.isEnabled && $0.matches(app) }) {
             return ResolvedButtonDecision(
@@ -48,9 +41,6 @@ public enum ProfileResolver {
         guard config.isEnabled else {
             return "Paused"
         }
-        if config.forceGlobalOverride {
-            return "Global Override"
-        }
         if let app = frontmostApp,
            let matchedProfile = config.appProfiles.first(where: { $0.isEnabled && $0.matches(app) }) {
             return matchedProfile.name
@@ -64,9 +54,6 @@ public enum ProfileResolver {
     ) -> [MouseButton] {
         guard config.isEnabled else {
             return []
-        }
-        if config.forceGlobalOverride {
-            return config.globalOverrideMapping.configuredButtons
         }
         if let app = frontmostApp,
            let matchedProfile = config.appProfiles.first(where: { $0.isEnabled && $0.matches(app) }) {

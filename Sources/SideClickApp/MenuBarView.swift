@@ -43,8 +43,6 @@ struct MenuBarView: View {
 
             // Quick toggles
             Toggle("Enable SideClick", isOn: $appState.config.isEnabled)
-            Toggle("Force Game Mapping Everywhere", isOn: $appState.config.forceGlobalOverride)
-                .disabled(!appState.config.isEnabled)
 
             Divider()
 
@@ -157,9 +155,6 @@ struct MenuBarView: View {
     private var profileBadgeColor: Color {
         if !appState.config.isEnabled {
             return .secondary
-        }
-        if appState.config.forceGlobalOverride {
-            return .orange
         }
         if appState.activeSourceLabel == "Default" {
             return .blue
