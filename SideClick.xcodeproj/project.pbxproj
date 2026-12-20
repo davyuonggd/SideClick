@@ -1,0 +1,475 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		600000000000000000000001 /* libSideClickCore.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 300000000000000000000001 /* libSideClickCore.a */; };
+		600000000000000000000002 /* ApplicationServices.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 320000000000000000000001 /* ApplicationServices.framework */; };
+		600000000000000000000003 /* IOKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 320000000000000000000002 /* IOKit.framework */; };
+		600000000000000000000004 /* ServiceManagement.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 320000000000000000000003 /* ServiceManagement.framework */; };
+		600000000000000000000005 /* Carbon.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 320000000000000000000004 /* Carbon.framework */; };
+		610000000000000000000001 /* AppIcon.icns in Resources */ = {isa = PBXBuildFile; fileRef = 310000000000000000000002 /* AppIcon.icns */; };
+		620000000000000000000001 /* libSideClickCore.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 300000000000000000000001 /* libSideClickCore.a */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		700000000000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 100000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 400000000000000000000001;
+			remoteInfo = SideClickCore;
+		};
+		700000000000000000000002 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 100000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 400000000000000000000001;
+			remoteInfo = SideClickCore;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		300000000000000000000001 /* libSideClickCore.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libSideClickCore.a; sourceTree = BUILT_PRODUCTS_DIR; };
+		300000000000000000000002 /* SideClick.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SideClick.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		300000000000000000000003 /* SideClickCoreTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SideClickCoreTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		310000000000000000000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		310000000000000000000002 /* AppIcon.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = AppIcon.icns; sourceTree = "<group>"; };
+		320000000000000000000001 /* ApplicationServices.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ApplicationServices.framework; path = System/Library/Frameworks/ApplicationServices.framework; sourceTree = SDKROOT; };
+		320000000000000000000002 /* IOKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = IOKit.framework; path = System/Library/Frameworks/IOKit.framework; sourceTree = SDKROOT; };
+		320000000000000000000003 /* ServiceManagement.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ServiceManagement.framework; path = System/Library/Frameworks/ServiceManagement.framework; sourceTree = SDKROOT; };
+		320000000000000000000004 /* Carbon.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Carbon.framework; path = System/Library/Frameworks/Carbon.framework; sourceTree = SDKROOT; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		210000000000000000000001 /* SideClickCore */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = SideClickCore;
+			sourceTree = "<group>";
+		};
+		210000000000000000000002 /* SideClickApp */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = SideClickApp;
+			sourceTree = "<group>";
+		};
+		210000000000000000000003 /* SideClickCoreTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = SideClickCoreTests;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		510000000000000000000002 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		520000000000000000000002 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				600000000000000000000001 /* libSideClickCore.a in Frameworks */,
+				600000000000000000000002 /* ApplicationServices.framework in Frameworks */,
+				600000000000000000000003 /* IOKit.framework in Frameworks */,
+				600000000000000000000004 /* ServiceManagement.framework in Frameworks */,
+				600000000000000000000005 /* Carbon.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		530000000000000000000002 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				620000000000000000000001 /* libSideClickCore.a in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		200000000000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				200000000000000000000002 /* Sources */,
+				200000000000000000000003 /* Tests */,
+				200000000000000000000004 /* Resources */,
+				200000000000000000000005 /* Frameworks */,
+				200000000000000000000006 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		200000000000000000000002 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				210000000000000000000001 /* SideClickCore */,
+				210000000000000000000002 /* SideClickApp */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		200000000000000000000003 /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				210000000000000000000003 /* SideClickCoreTests */,
+			);
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		200000000000000000000004 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				310000000000000000000001 /* Info.plist */,
+				310000000000000000000002 /* AppIcon.icns */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		200000000000000000000005 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				320000000000000000000001 /* ApplicationServices.framework */,
+				320000000000000000000002 /* IOKit.framework */,
+				320000000000000000000003 /* ServiceManagement.framework */,
+				320000000000000000000004 /* Carbon.framework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		200000000000000000000006 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				300000000000000000000001 /* libSideClickCore.a */,
+				300000000000000000000002 /* SideClick.app */,
+				300000000000000000000003 /* SideClickCoreTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		400000000000000000000001 /* SideClickCore */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 120000000000000000000003 /* Build configuration list for PBXNativeTarget "SideClickCore" */;
+			buildPhases = (
+				510000000000000000000001 /* Sources */,
+				510000000000000000000002 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				210000000000000000000001 /* SideClickCore */,
+			);
+			name = SideClickCore;
+			productName = SideClickCore;
+			productReference = 300000000000000000000001 /* libSideClickCore.a */;
+			productType = "com.apple.product-type.library.static";
+		};
+		400000000000000000000002 /* SideClick */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 130000000000000000000003 /* Build configuration list for PBXNativeTarget "SideClick" */;
+			buildPhases = (
+				520000000000000000000001 /* Sources */,
+				520000000000000000000002 /* Frameworks */,
+				520000000000000000000003 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				710000000000000000000001 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				210000000000000000000002 /* SideClickApp */,
+			);
+			name = SideClick;
+			productName = SideClick;
+			productReference = 300000000000000000000002 /* SideClick.app */;
+			productType = "com.apple.product-type.application";
+		};
+		400000000000000000000003 /* SideClickCoreTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 140000000000000000000003 /* Build configuration list for PBXNativeTarget "SideClickCoreTests" */;
+			buildPhases = (
+				530000000000000000000001 /* Sources */,
+				530000000000000000000002 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				710000000000000000000002 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				210000000000000000000003 /* SideClickCoreTests */,
+			);
+			name = SideClickCoreTests;
+			productName = SideClickCoreTests;
+			productReference = 300000000000000000000003 /* SideClickCoreTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		100000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2720;
+				LastUpgradeCheck = 2720;
+			};
+			buildConfigurationList = 110000000000000000000003 /* Build configuration list for PBXProject "SideClick" */;
+			compatibilityVersion = "Xcode 16.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 200000000000000000000001;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 200000000000000000000006 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				400000000000000000000001 /* SideClickCore */,
+				400000000000000000000002 /* SideClick */,
+				400000000000000000000003 /* SideClickCoreTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		520000000000000000000003 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				610000000000000000000001 /* AppIcon.icns in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		510000000000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		520000000000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		530000000000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		710000000000000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 400000000000000000000001 /* SideClickCore */;
+			targetProxy = 700000000000000000000001 /* PBXContainerItemProxy */;
+		};
+		710000000000000000000002 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 400000000000000000000001 /* SideClickCore */;
+			targetProxy = 700000000000000000000002 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		110000000000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		110000000000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		120000000000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		120000000000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		130000000000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "SideClick Local Dev";
+				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
+				CODE_SIGN_STYLE = Manual;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = NO;
+				EXECUTABLE_SUFFIX = App;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Resources/Info.plist;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.local.SideClick;
+				PRODUCT_NAME = SideClick;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		130000000000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "SideClick Local Dev";
+				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
+				CODE_SIGN_STYLE = Manual;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = NO;
+				EXECUTABLE_SUFFIX = App;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Resources/Info.plist;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.local.SideClick;
+				PRODUCT_NAME = SideClick;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		140000000000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.local.SideClickCoreTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		140000000000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.local.SideClickCoreTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		110000000000000000000003 /* Build configuration list for PBXProject "SideClick" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				110000000000000000000001 /* Debug */,
+				110000000000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		120000000000000000000003 /* Build configuration list for PBXNativeTarget "SideClickCore" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				120000000000000000000001 /* Debug */,
+				120000000000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		130000000000000000000003 /* Build configuration list for PBXNativeTarget "SideClick" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				130000000000000000000001 /* Debug */,
+				130000000000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		140000000000000000000003 /* Build configuration list for PBXNativeTarget "SideClickCoreTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				140000000000000000000001 /* Debug */,
+				140000000000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 100000000000000000000001 /* Project object */;
+}
