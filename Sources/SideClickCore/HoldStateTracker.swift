@@ -1,8 +1,24 @@
 import Foundation
 
+public enum SwipeDirection: String, Hashable, Codable, Sendable {
+    case back
+    case forward
+}
+
 public enum SyntheticEvent: Hashable, Sendable {
     case key(keyCode: UInt16, modifiers: ModifierFlags, isDown: Bool)
     case modifier(keyCode: UInt16, modifier: ModifierFlags, isDown: Bool)
+    case navigationSwipe(SwipeDirection)
+}
+
+public struct HoldTransition: Hashable, Sendable {
+    public let shouldConsume: Bool
+    public let syntheticEvent: SyntheticEvent?
+
+    public init(shouldConsume: Bool, syntheticEvent: SyntheticEvent?) {
+        self.shouldConsume = shouldConsume
+        self.syntheticEvent = syntheticEvent
+    }
 }
 
 public struct HoldStateTracker: Sendable {
@@ -14,19 +30,25 @@ public struct HoldStateTracker: Sendable {
         activeButtons.count
     }
 
-    public mutating func mouseDown(buttonNumber: Int64, action: ButtonAction) -> SyntheticEvent? {
+    public mutating func mouseDown(buttonNumber: Int64, action: ButtonAction) -> HoldTransition {
         if case .passThrough = action {
-            return nil
+            return HoldTransition(shouldConsume: false, syntheticEvent: nil)
         }
         activeButtons[buttonNumber] = action
-        return Self.makeSyntheticEvent(for: action, isDown: true)
+        return HoldTransition(
+            shouldConsume: true,
+            syntheticEvent: Self.makeSyntheticEvent(for: action, isDown: true)
+        )
     }
 
-    public mutating func mouseUp(buttonNumber: Int64) -> SyntheticEvent? {
+    public mutating func mouseUp(buttonNumber: Int64) -> HoldTransition {
         guard let originalAction = activeButtons.removeValue(forKey: buttonNumber) else {
-            return nil
+            return HoldTransition(shouldConsume: false, syntheticEvent: nil)
         }
-        return Self.makeSyntheticEvent(for: originalAction, isDown: false)
+        return HoldTransition(
+            shouldConsume: true,
+            syntheticEvent: Self.makeSyntheticEvent(for: originalAction, isDown: false)
+        )
     }
 
     public mutating func releaseAll() -> [SyntheticEvent] {
@@ -43,6 +65,10 @@ public struct HoldStateTracker: Sendable {
         switch action {
         case .passThrough:
             return nil
+        case .universalBack:
+            return isDown ? .navigationSwipe(.back) : nil
+        case .universalForward:
+            return isDown ? .navigationSwipe(.forward) : nil
         case .browserBack:
             return .key(keyCode: KeyCodeCatalog.leftBracket, modifiers: .command, isDown: isDown)
         case .browserForward:

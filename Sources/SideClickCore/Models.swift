@@ -1,39 +1,61 @@
 import CoreGraphics
 import Foundation
 
-public enum MouseButton: String, Hashable, Codable, Sendable, CaseIterable, Identifiable {
-    case button4
-    case button5
+public struct MouseButton: Hashable, Codable, Sendable, Identifiable, Comparable {
+    public static let minCGButtonNumber: Int64 = 2
+    public static let maxCGButtonNumber: Int64 = 31
 
-    public var id: String { rawValue }
+    public let cgButtonNumber: Int64
 
-    public var cgButtonNumber: Int64 {
-        switch self {
-        case .button4: return 3
-        case .button5: return 4
+    public var id: Int64 { cgButtonNumber }
+
+    public var displayNumber: Int {
+        Int(cgButtonNumber) + 1
+    }
+
+    public static let middle = MouseButton(uncheckedCGButtonNumber: 2)
+    public static let button4 = MouseButton(uncheckedCGButtonNumber: 3)
+    public static let button5 = MouseButton(uncheckedCGButtonNumber: 4)
+    public static let button6 = MouseButton(uncheckedCGButtonNumber: 5)
+    public static let button7 = MouseButton(uncheckedCGButtonNumber: 6)
+    public static let button8 = MouseButton(uncheckedCGButtonNumber: 7)
+    public static let button9 = MouseButton(uncheckedCGButtonNumber: 8)
+    public static let button10 = MouseButton(uncheckedCGButtonNumber: 9)
+    public static let button11 = MouseButton(uncheckedCGButtonNumber: 10)
+    public static let button12 = MouseButton(uncheckedCGButtonNumber: 11)
+
+    public static let commonButtons: [MouseButton] = (2...11).map { MouseButton(uncheckedCGButtonNumber: Int64($0)) }
+
+    private init(uncheckedCGButtonNumber: Int64) {
+        self.cgButtonNumber = uncheckedCGButtonNumber
+    }
+
+    public init?(cgButtonNumber: Int64) {
+        guard (Self.minCGButtonNumber...Self.maxCGButtonNumber).contains(cgButtonNumber) else {
+            return nil
         }
+        self.cgButtonNumber = cgButtonNumber
+    }
+
+    public init?(displayNumber: Int) {
+        self.init(cgButtonNumber: Int64(displayNumber - 1))
+    }
+
+    public static func < (lhs: MouseButton, rhs: MouseButton) -> Bool {
+        lhs.cgButtonNumber < rhs.cgButtonNumber
     }
 
     public var displayName: String {
-        switch self {
-        case .button4: return "Mouse 4 (Back)"
-        case .button5: return "Mouse 5 (Forward)"
+        switch cgButtonNumber {
+        case 2: return "Middle Click (M3)"
+        case 3: return "Mouse 4 (Back)"
+        case 4: return "Mouse 5 (Forward)"
+        default: return "Mouse \(displayNumber) (M\(displayNumber))"
         }
     }
 
     public var shortName: String {
-        switch self {
-        case .button4: return "Mouse 4"
-        case .button5: return "Mouse 5"
-        }
-    }
-
-    public init?(cgButtonNumber: Int64) {
-        switch cgButtonNumber {
-        case 3: self = .button4
-        case 4: self = .button5
-        default: return nil
-        }
+        "M\(displayNumber)"
     }
 }
 
@@ -70,6 +92,8 @@ public struct ModifierFlags: OptionSet, Hashable, Codable, Sendable {
 
 public enum ButtonAction: Hashable, Codable, Sendable {
     case passThrough
+    case universalBack
+    case universalForward
     case browserBack
     case browserForward
     case key(keyCode: UInt16, modifiers: ModifierFlags, label: String)
@@ -79,6 +103,10 @@ public enum ButtonAction: Hashable, Codable, Sendable {
         switch self {
         case .passThrough:
             return "Pass Through"
+        case .universalBack:
+            return "Universal Back (Swipe)"
+        case .universalForward:
+            return "Universal Forward (Swipe)"
         case .browserBack:
             return "Browser Back (⌘[)"
         case .browserForward:
@@ -94,6 +122,10 @@ public enum ButtonAction: Hashable, Codable, Sendable {
         switch self {
         case .passThrough:
             return "Pass Through"
+        case .universalBack:
+            return "Swipe ←"
+        case .universalForward:
+            return "Swipe →"
         case .browserBack:
             return "⌘["
         case .browserForward:
@@ -132,27 +164,83 @@ public struct FrontmostAppInfo: Hashable, Codable, Sendable, Identifiable {
     }
 }
 
+private enum ButtonActionsCodingHelper {
+    static func encode(_ buttonActions: [Int64: ButtonAction]) -> [String: ButtonAction] {
+        var stringKeyed: [String: ButtonAction] = [:]
+        stringKeyed.reserveCapacity(buttonActions.count)
+        for (key, value) in buttonActions {
+            stringKeyed[String(key)] = value
+        }
+        return stringKeyed
+    }
+
+    static func decode(_ stringKeyed: [String: ButtonAction]) -> [Int64: ButtonAction] {
+        var result: [Int64: ButtonAction] = [:]
+        result.reserveCapacity(stringKeyed.count)
+        for (key, value) in stringKeyed {
+            guard let number = Int64(key),
+                  MouseButton(cgButtonNumber: number) != nil else { continue }
+            result[number] = value
+        }
+        return result
+    }
+}
+
 public struct SimpleMapping: Hashable, Codable, Sendable {
-    public var button4Action: ButtonAction
-    public var button5Action: ButtonAction
+    public var buttonActions: [Int64: ButtonAction]
+
+    public var configuredButtons: [MouseButton] {
+        buttonActions.keys.sorted().compactMap { MouseButton(cgButtonNumber: $0) }
+    }
+
+    public init(buttonActions: [Int64: ButtonAction] = [:]) {
+        self.buttonActions = buttonActions
+    }
 
     public init(button4Action: ButtonAction, button5Action: ButtonAction) {
-        self.button4Action = button4Action
-        self.button5Action = button5Action
+        self.buttonActions = [
+            MouseButton.button4.cgButtonNumber: button4Action,
+            MouseButton.button5.cgButtonNumber: button5Action
+        ]
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case buttonActions
+        case button4Action
+        case button5Action
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        if let encodedMap = try container.decodeIfPresent([String: ButtonAction].self, forKey: .buttonActions) {
+            self.buttonActions = ButtonActionsCodingHelper.decode(encodedMap)
+        } else {
+            var migrated: [Int64: ButtonAction] = [:]
+            if let b4 = try container.decodeIfPresent(ButtonAction.self, forKey: .button4Action) {
+                migrated[MouseButton.button4.cgButtonNumber] = b4
+            }
+            if let b5 = try container.decodeIfPresent(ButtonAction.self, forKey: .button5Action) {
+                migrated[MouseButton.button5.cgButtonNumber] = b5
+            }
+            self.buttonActions = migrated
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(ButtonActionsCodingHelper.encode(buttonActions), forKey: .buttonActions)
     }
 
     public func action(for button: MouseButton) -> ButtonAction {
-        switch button {
-        case .button4: return button4Action
-        case .button5: return button5Action
-        }
+        buttonActions[button.cgButtonNumber] ?? .passThrough
     }
 
     public mutating func setAction(_ action: ButtonAction, for button: MouseButton) {
-        switch button {
-        case .button4: button4Action = action
-        case .button5: button5Action = action
-        }
+        buttonActions[button.cgButtonNumber] = action
+    }
+
+    public mutating func removeAction(for button: MouseButton) {
+        buttonActions.removeValue(forKey: button.cgButtonNumber)
     }
 }
 
@@ -162,8 +250,27 @@ public struct AppProfile: Identifiable, Hashable, Codable, Sendable {
     public var matchBundleID: String
     public var matchProcessKeywords: [String]
     public var isEnabled: Bool
-    public var button4Action: ButtonAction
-    public var button5Action: ButtonAction
+    public var buttonActions: [Int64: ButtonAction]
+
+    public var configuredButtons: [MouseButton] {
+        buttonActions.keys.sorted().compactMap { MouseButton(cgButtonNumber: $0) }
+    }
+
+    public init(
+        id: UUID = UUID(),
+        name: String,
+        matchBundleID: String = "",
+        matchProcessKeywords: [String] = [],
+        isEnabled: Bool = true,
+        buttonActions: [Int64: ButtonAction]
+    ) {
+        self.id = id
+        self.name = name
+        self.matchBundleID = matchBundleID
+        self.matchProcessKeywords = matchProcessKeywords
+        self.isEnabled = isEnabled
+        self.buttonActions = buttonActions
+    }
 
     public init(
         id: UUID = UUID(),
@@ -174,27 +281,72 @@ public struct AppProfile: Identifiable, Hashable, Codable, Sendable {
         button4Action: ButtonAction,
         button5Action: ButtonAction
     ) {
-        self.id = id
-        self.name = name
-        self.matchBundleID = matchBundleID
-        self.matchProcessKeywords = matchProcessKeywords
-        self.isEnabled = isEnabled
-        self.button4Action = button4Action
-        self.button5Action = button5Action
+        self.init(
+            id: id,
+            name: name,
+            matchBundleID: matchBundleID,
+            matchProcessKeywords: matchProcessKeywords,
+            isEnabled: isEnabled,
+            buttonActions: [
+                MouseButton.button4.cgButtonNumber: button4Action,
+                MouseButton.button5.cgButtonNumber: button5Action
+            ]
+        )
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case name
+        case matchBundleID
+        case matchProcessKeywords
+        case isEnabled
+        case buttonActions
+        case button4Action
+        case button5Action
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try container.decode(UUID.self, forKey: .id)
+        self.name = try container.decode(String.self, forKey: .name)
+        self.matchBundleID = try container.decodeIfPresent(String.self, forKey: .matchBundleID) ?? ""
+        self.matchProcessKeywords = try container.decodeIfPresent([String].self, forKey: .matchProcessKeywords) ?? []
+        self.isEnabled = try container.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? true
+
+        if let encodedMap = try container.decodeIfPresent([String: ButtonAction].self, forKey: .buttonActions) {
+            self.buttonActions = ButtonActionsCodingHelper.decode(encodedMap)
+        } else {
+            var migrated: [Int64: ButtonAction] = [:]
+            if let b4 = try container.decodeIfPresent(ButtonAction.self, forKey: .button4Action) {
+                migrated[MouseButton.button4.cgButtonNumber] = b4
+            }
+            if let b5 = try container.decodeIfPresent(ButtonAction.self, forKey: .button5Action) {
+                migrated[MouseButton.button5.cgButtonNumber] = b5
+            }
+            self.buttonActions = migrated
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(name, forKey: .name)
+        try container.encode(matchBundleID, forKey: .matchBundleID)
+        try container.encode(matchProcessKeywords, forKey: .matchProcessKeywords)
+        try container.encode(isEnabled, forKey: .isEnabled)
+        try container.encode(ButtonActionsCodingHelper.encode(buttonActions), forKey: .buttonActions)
     }
 
     public func action(for button: MouseButton) -> ButtonAction {
-        switch button {
-        case .button4: return button4Action
-        case .button5: return button5Action
-        }
+        buttonActions[button.cgButtonNumber] ?? .passThrough
     }
 
     public mutating func setAction(_ action: ButtonAction, for button: MouseButton) {
-        switch button {
-        case .button4: button4Action = action
-        case .button5: button5Action = action
-        }
+        buttonActions[button.cgButtonNumber] = action
+    }
+
+    public mutating func removeAction(for button: MouseButton) {
+        buttonActions.removeValue(forKey: button.cgButtonNumber)
     }
 
     public func matches(_ app: FrontmostAppInfo) -> Bool {
@@ -224,6 +376,9 @@ public struct AppProfile: Identifiable, Hashable, Codable, Sendable {
 }
 
 public struct AppConfiguration: Hashable, Codable, Sendable {
+    public static let currentSchemaVersion = 2
+
+    public var schemaVersion: Int
     public var isEnabled: Bool
     public var forceGlobalOverride: Bool
     public var globalOverrideMapping: SimpleMapping
@@ -231,17 +386,51 @@ public struct AppConfiguration: Hashable, Codable, Sendable {
     public var appProfiles: [AppProfile]
 
     public init(
+        schemaVersion: Int = AppConfiguration.currentSchemaVersion,
         isEnabled: Bool = true,
         forceGlobalOverride: Bool = false,
         globalOverrideMapping: SimpleMapping,
         defaultMapping: SimpleMapping,
         appProfiles: [AppProfile]
     ) {
+        self.schemaVersion = schemaVersion
         self.isEnabled = isEnabled
         self.forceGlobalOverride = forceGlobalOverride
         self.globalOverrideMapping = globalOverrideMapping
         self.defaultMapping = defaultMapping
         self.appProfiles = appProfiles
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case schemaVersion
+        case isEnabled
+        case forceGlobalOverride
+        case globalOverrideMapping
+        case defaultMapping
+        case appProfiles
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let decodedVersion = try container.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 1
+        self.isEnabled = try container.decode(Bool.self, forKey: .isEnabled)
+        self.forceGlobalOverride = try container.decode(Bool.self, forKey: .forceGlobalOverride)
+        self.globalOverrideMapping = try container.decode(SimpleMapping.self, forKey: .globalOverrideMapping)
+        var decodedDefault = try container.decode(SimpleMapping.self, forKey: .defaultMapping)
+        self.appProfiles = try container.decode([AppProfile].self, forKey: .appProfiles)
+
+        if decodedVersion < Self.currentSchemaVersion {
+            if decodedDefault.action(for: .button4) == .browserBack {
+                decodedDefault.setAction(.universalBack, for: .button4)
+            }
+            if decodedDefault.action(for: .button5) == .browserForward {
+                decodedDefault.setAction(.universalForward, for: .button5)
+            }
+            self.schemaVersion = Self.currentSchemaVersion
+        } else {
+            self.schemaVersion = decodedVersion
+        }
+        self.defaultMapping = decodedDefault
     }
 
     public static func makeDefault() -> AppConfiguration {
@@ -263,6 +452,7 @@ public struct AppConfiguration: Hashable, Codable, Sendable {
         )
 
         return AppConfiguration(
+            schemaVersion: Self.currentSchemaVersion,
             isEnabled: true,
             forceGlobalOverride: false,
             globalOverrideMapping: SimpleMapping(
@@ -278,8 +468,8 @@ public struct AppConfiguration: Hashable, Codable, Sendable {
                 )
             ),
             defaultMapping: SimpleMapping(
-                button4Action: .browserBack,
-                button5Action: .browserForward
+                button4Action: .universalBack,
+                button5Action: .universalForward
             ),
             appProfiles: [poe2Profile]
         )

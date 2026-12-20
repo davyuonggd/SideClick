@@ -57,4 +57,21 @@ public enum ProfileResolver {
         }
         return "Default"
     }
+
+    public static func activeMappedButtons(
+        config: AppConfiguration,
+        frontmostApp: FrontmostAppInfo?
+    ) -> [MouseButton] {
+        guard config.isEnabled else {
+            return []
+        }
+        if config.forceGlobalOverride {
+            return config.globalOverrideMapping.configuredButtons
+        }
+        if let app = frontmostApp,
+           let matchedProfile = config.appProfiles.first(where: { $0.isEnabled && $0.matches(app) }) {
+            return matchedProfile.configuredButtons
+        }
+        return config.defaultMapping.configuredButtons
+    }
 }

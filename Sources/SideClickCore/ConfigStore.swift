@@ -30,10 +30,22 @@ public final class ConfigStore: Sendable {
         do {
             let data = try Data(contentsOf: fileURL)
             let decoder = JSONDecoder()
-            return try decoder.decode(AppConfiguration.self, from: data)
+            let loaded = try decoder.decode(AppConfiguration.self, from: data)
+            if Self.needsSchemaMigrationPersistence(rawData: data, targetVersion: AppConfiguration.currentSchemaVersion) {
+                try? save(loaded)
+            }
+            return loaded
         } catch {
             return AppConfiguration.makeDefault()
         }
+    }
+
+    private static func needsSchemaMigrationPersistence(rawData: Data, targetVersion: Int) -> Bool {
+        guard let object = try? JSONSerialization.jsonObject(with: rawData) as? [String: Any],
+              let version = object["schemaVersion"] as? Int else {
+            return true
+        }
+        return version < targetVersion
     }
 
     public func save(_ config: AppConfiguration) throws {

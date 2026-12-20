@@ -23,7 +23,7 @@ struct MenuBarView: View {
 
             if !appState.permissionManager.isAccessibilityGranted {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Accessibility permission is required to intercept Mouse 4 & 5 and send key presses to Path of Exile 2.")
+                    Text("Accessibility permission is required to intercept extra mouse buttons (M3–M32) and send actions to your apps & games.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -73,15 +73,17 @@ struct MenuBarView: View {
                         .foregroundStyle(profileBadgeColor)
                 }
 
-                HStack(spacing: 8) {
-                    mappingBadge(
-                        title: "M4",
-                        action: appState.resolvedAction(for: .button4).action.shortDescription
-                    )
-                    mappingBadge(
-                        title: "M5",
-                        action: appState.resolvedAction(for: .button5).action.shortDescription
-                    )
+                let displayButtons = appState.activeMappedButtons.isEmpty ? [MouseButton.button4, MouseButton.button5] : appState.activeMappedButtons
+                LazyVGrid(
+                    columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)],
+                    spacing: 6
+                ) {
+                    ForEach(displayButtons) { button in
+                        mappingBadge(
+                            title: button.shortName,
+                            action: appState.resolvedAction(for: button).action.shortDescription
+                        )
+                    }
                 }
                 .padding(.top, 2)
             }

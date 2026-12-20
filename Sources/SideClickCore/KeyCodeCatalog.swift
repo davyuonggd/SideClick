@@ -46,6 +46,8 @@ public enum KeyCodeCatalog {
         PresetOption(id: "lctrl", title: "Left Control (Hold)", action: .modifierKey(keyCode: control, modifier: .control, label: "Left Control")),
         PresetOption(id: "lshift", title: "Left Shift (Hold)", action: .modifierKey(keyCode: shift, modifier: .shift, label: "Left Shift")),
         PresetOption(id: "lopt", title: "Left Option (Hold)", action: .modifierKey(keyCode: option, modifier: .option, label: "Left Option")),
+        PresetOption(id: "universalBack", title: "Universal Back (Native Swipe)", action: .universalBack),
+        PresetOption(id: "universalForward", title: "Universal Forward (Native Swipe)", action: .universalForward),
         PresetOption(id: "browserBack", title: "Browser Back (⌘[)", action: .browserBack),
         PresetOption(id: "browserForward", title: "Browser Forward (⌘])", action: .browserForward),
         PresetOption(id: "passThrough", title: "Pass Through", action: .passThrough)

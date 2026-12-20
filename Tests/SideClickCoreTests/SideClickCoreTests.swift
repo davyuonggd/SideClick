@@ -100,8 +100,62 @@ struct ProfileResolverTests {
         let m4 = ProfileResolver.resolve(button: .button4, config: config, frontmostApp: poe2)
         let m5 = ProfileResolver.resolve(button: .button5, config: config, frontmostApp: poe2)
         #expect(m4.sourceLabel == "Default")
-        #expect(m4.action == .browserBack)
-        #expect(m5.action == .browserForward)
+        #expect(m4.action == .universalBack)
+        #expect(m5.action == .universalForward)
+    }
+
+    @Test("Resolves Middle Click and arbitrary extra buttons with passThrough fallback")
+    func multiButtonResolution() {
+        var config = AppConfiguration.makeDefault()
+        config.defaultMapping.setAction(.key(keyCode: KeyCodeCatalog.f13, modifiers: [], label: "F13"), for: .middle)
+        config.appProfiles[0].setAction(.key(keyCode: KeyCodeCatalog.key9, modifiers: [], label: "9"), for: .button6)
+        config.appProfiles[0].setAction(.key(keyCode: KeyCodeCatalog.key0, modifiers: [], label: "0"), for: .button12)
+
+        let poe2 = FrontmostAppInfo(
+            bundleIdentifier: "com.grindinggear.PathOfExile2",
+            processName: "PathOfExile2",
+            localizedName: "Path of Exile 2"
+        )
+        let safari = FrontmostAppInfo(
+            bundleIdentifier: "com.apple.Safari",
+            processName: "Safari",
+            localizedName: "Safari"
+        )
+
+        #expect(ProfileResolver.resolve(button: .middle, config: config, frontmostApp: safari).action == .key(keyCode: KeyCodeCatalog.f13, modifiers: [], label: "F13"))
+        #expect(ProfileResolver.resolve(button: .button6, config: config, frontmostApp: safari).action == .passThrough)
+        #expect(ProfileResolver.resolve(button: .button6, config: config, frontmostApp: poe2).action == .key(keyCode: KeyCodeCatalog.key9, modifiers: [], label: "9"))
+        #expect(ProfileResolver.resolve(button: .button12, config: config, frontmostApp: poe2).action == .key(keyCode: KeyCodeCatalog.key0, modifiers: [], label: "0"))
+        #expect(ProfileResolver.resolve(button: .button7, config: config, frontmostApp: poe2).action == .passThrough)
+
+        let poe2Mapped = ProfileResolver.activeMappedButtons(config: config, frontmostApp: poe2)
+        #expect(poe2Mapped == [.button4, .button5, .button6, .button12])
+    }
+}
+
+@Suite("MouseButton Tests")
+struct MouseButtonTests {
+    @Test("Enforces valid range M3–M32 and protects M1/M2")
+    func boundsAndNames() {
+        #expect(MouseButton(cgButtonNumber: 0) == nil)
+        #expect(MouseButton(cgButtonNumber: 1) == nil)
+        #expect(MouseButton(cgButtonNumber: 32) == nil)
+        #expect(MouseButton(displayNumber: 1) == nil)
+        #expect(MouseButton(displayNumber: 2) == nil)
+        #expect(MouseButton(displayNumber: 33) == nil)
+
+        #expect(MouseButton(cgButtonNumber: 2) == .middle)
+        #expect(MouseButton(displayNumber: 3)?.displayName == "Middle Click (M3)")
+        #expect(MouseButton.middle.shortName == "M3")
+        #expect(MouseButton.button4.displayName == "Mouse 4 (Back)")
+        #expect(MouseButton.button4.shortName == "M4")
+        #expect(MouseButton.button5.displayName == "Mouse 5 (Forward)")
+        #expect(MouseButton.button5.shortName == "M5")
+        #expect(MouseButton(displayNumber: 6)?.displayName == "Mouse 6 (M6)")
+        #expect(MouseButton(displayNumber: 12)?.shortName == "M12")
+        #expect(MouseButton(cgButtonNumber: 31)?.displayNumber == 32)
+        #expect(MouseButton.middle < MouseButton.button4)
+        #expect(MouseButton.button5 < MouseButton.button12)
     }
 }
 
@@ -115,38 +169,56 @@ struct HoldStateTrackerTests {
             buttonNumber: MouseButton.button4.cgButtonNumber,
             action: .key(keyCode: KeyCodeCatalog.leftBracket, modifiers: .shift, label: "[")
         )
-        #expect(downKey == .key(keyCode: KeyCodeCatalog.leftBracket, modifiers: .shift, isDown: true))
+        #expect(downKey == HoldTransition(shouldConsume: true, syntheticEvent: .key(keyCode: KeyCodeCatalog.leftBracket, modifiers: .shift, isDown: true)))
         #expect(tracker.activeCount == 1)
 
         let upKey = tracker.mouseUp(buttonNumber: MouseButton.button4.cgButtonNumber)
-        #expect(upKey == .key(keyCode: KeyCodeCatalog.leftBracket, modifiers: .shift, isDown: false))
+        #expect(upKey == HoldTransition(shouldConsume: true, syntheticEvent: .key(keyCode: KeyCodeCatalog.leftBracket, modifiers: .shift, isDown: false)))
         #expect(tracker.activeCount == 0)
 
         let downBack = tracker.mouseDown(buttonNumber: 3, action: .browserBack)
-        #expect(downBack == .key(keyCode: KeyCodeCatalog.leftBracket, modifiers: .command, isDown: true))
+        #expect(downBack == HoldTransition(shouldConsume: true, syntheticEvent: .key(keyCode: KeyCodeCatalog.leftBracket, modifiers: .command, isDown: true)))
         let upBack = tracker.mouseUp(buttonNumber: 3)
-        #expect(upBack == .key(keyCode: KeyCodeCatalog.leftBracket, modifiers: .command, isDown: false))
+        #expect(upBack == HoldTransition(shouldConsume: true, syntheticEvent: .key(keyCode: KeyCodeCatalog.leftBracket, modifiers: .command, isDown: false)))
 
         let downForward = tracker.mouseDown(buttonNumber: 4, action: .browserForward)
-        #expect(downForward == .key(keyCode: KeyCodeCatalog.rightBracket, modifiers: .command, isDown: true))
+        #expect(downForward == HoldTransition(shouldConsume: true, syntheticEvent: .key(keyCode: KeyCodeCatalog.rightBracket, modifiers: .command, isDown: true)))
         let upForward = tracker.mouseUp(buttonNumber: 4)
-        #expect(upForward == .key(keyCode: KeyCodeCatalog.rightBracket, modifiers: .command, isDown: false))
+        #expect(upForward == HoldTransition(shouldConsume: true, syntheticEvent: .key(keyCode: KeyCodeCatalog.rightBracket, modifiers: .command, isDown: false)))
 
         let downMod = tracker.mouseDown(
             buttonNumber: 4,
             action: .modifierKey(keyCode: KeyCodeCatalog.control, modifier: .control, label: "Left Control")
         )
-        #expect(downMod == .modifier(keyCode: KeyCodeCatalog.control, modifier: .control, isDown: true))
+        #expect(downMod == HoldTransition(shouldConsume: true, syntheticEvent: .modifier(keyCode: KeyCodeCatalog.control, modifier: .control, isDown: true)))
         let upMod = tracker.mouseUp(buttonNumber: 4)
-        #expect(upMod == .modifier(keyCode: KeyCodeCatalog.control, modifier: .control, isDown: false))
+        #expect(upMod == HoldTransition(shouldConsume: true, syntheticEvent: .modifier(keyCode: KeyCodeCatalog.control, modifier: .control, isDown: false)))
+    }
+
+    @Test("Universal swipe actions emit discrete swipe on down and consume up cleanly")
+    func universalSwipeLifecycle() {
+        var tracker = HoldStateTracker()
+
+        let downBack = tracker.mouseDown(buttonNumber: 3, action: .universalBack)
+        #expect(downBack == HoldTransition(shouldConsume: true, syntheticEvent: .navigationSwipe(.back)))
+        #expect(tracker.activeCount == 1)
+
+        let upBack = tracker.mouseUp(buttonNumber: 3)
+        #expect(upBack == HoldTransition(shouldConsume: true, syntheticEvent: nil))
+        #expect(tracker.activeCount == 0)
+
+        let downForward = tracker.mouseDown(buttonNumber: 5, action: .universalForward)
+        #expect(downForward == HoldTransition(shouldConsume: true, syntheticEvent: .navigationSwipe(.forward)))
+        #expect(tracker.releaseAll().isEmpty)
+        #expect(tracker.activeCount == 0)
     }
 
     @Test("Pass-through actions are not tracked")
     func passThroughUntracked() {
         var tracker = HoldStateTracker()
-        #expect(tracker.mouseDown(buttonNumber: 3, action: .passThrough) == nil)
+        #expect(tracker.mouseDown(buttonNumber: 3, action: .passThrough) == HoldTransition(shouldConsume: false, syntheticEvent: nil))
         #expect(tracker.activeCount == 0)
-        #expect(tracker.mouseUp(buttonNumber: 3) == nil)
+        #expect(tracker.mouseUp(buttonNumber: 3) == HoldTransition(shouldConsume: false, syntheticEvent: nil))
     }
 
     @Test("Releases the originally pressed key even if profile changes mid-hold")
@@ -167,21 +239,25 @@ struct HoldStateTrackerTests {
 
         let pressDecision = ProfileResolver.resolve(button: .button4, config: config, frontmostApp: poe2)
         let downEvent = tracker.mouseDown(buttonNumber: 3, action: pressDecision.action)
-        #expect(downEvent == .key(keyCode: KeyCodeCatalog.leftBracket, modifiers: [], isDown: true))
+        #expect(downEvent == HoldTransition(shouldConsume: true, syntheticEvent: .key(keyCode: KeyCodeCatalog.leftBracket, modifiers: [], isDown: true)))
 
         // Confirm Safari would resolve differently now.
         let safariDecision = ProfileResolver.resolve(button: .button4, config: config, frontmostApp: safari)
-        #expect(safariDecision.action == .browserBack)
+        #expect(safariDecision.action == .universalBack)
 
         // Release must still emit '[' with no modifiers so it does not get stuck!
         let upEvent = tracker.mouseUp(buttonNumber: 3)
-        #expect(upEvent == .key(keyCode: KeyCodeCatalog.leftBracket, modifiers: [], isDown: false))
+        #expect(upEvent == HoldTransition(shouldConsume: true, syntheticEvent: .key(keyCode: KeyCodeCatalog.leftBracket, modifiers: [], isDown: false)))
         #expect(tracker.activeCount == 0)
     }
 
-    @Test("releaseAll emits releases for every held button and clears state")
+    @Test("releaseAll emits releases for every held key button across M3–M12 and clears state")
     func releaseAll() {
         var tracker = HoldStateTracker()
+        _ = tracker.mouseDown(
+            buttonNumber: MouseButton.middle.cgButtonNumber,
+            action: .universalBack
+        )
         _ = tracker.mouseDown(
             buttonNumber: 4,
             action: .modifierKey(keyCode: KeyCodeCatalog.shift, modifier: .shift, label: "Left Shift")
@@ -190,11 +266,16 @@ struct HoldStateTrackerTests {
             buttonNumber: 3,
             action: .key(keyCode: KeyCodeCatalog.leftBracket, modifiers: [], label: "[")
         )
+        _ = tracker.mouseDown(
+            buttonNumber: MouseButton.button12.cgButtonNumber,
+            action: .key(keyCode: KeyCodeCatalog.f13, modifiers: [], label: "F13")
+        )
 
         let released = tracker.releaseAll()
         #expect(released == [
             .key(keyCode: KeyCodeCatalog.leftBracket, modifiers: [], isDown: false),
-            .modifier(keyCode: KeyCodeCatalog.shift, modifier: .shift, isDown: false)
+            .modifier(keyCode: KeyCodeCatalog.shift, modifier: .shift, isDown: false),
+            .key(keyCode: KeyCodeCatalog.f13, modifiers: [], isDown: false)
         ])
         #expect(tracker.activeCount == 0)
         #expect(tracker.releaseAll().isEmpty)
@@ -251,7 +332,7 @@ struct ConfigStoreTests {
         #expect(FileManager.default.fileExists(atPath: url.path))
     }
 
-    @Test("Round-trips configuration through JSON cleanly")
+    @Test("Round-trips multi-button configuration and universal swipes through JSON cleanly")
     func roundTrip() throws {
         let url = makeTempConfigURL()
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
@@ -259,20 +340,93 @@ struct ConfigStoreTests {
         let store = ConfigStore(fileURL: url)
         var config = AppConfiguration.makeDefault()
         config.forceGlobalOverride = true
-        config.appProfiles[0].button4Action = .key(
-            keyCode: KeyCodeCatalog.f13,
-            modifiers: [.shift, .control],
-            label: "F13"
+        config.defaultMapping.setAction(.universalBack, for: .button4)
+        config.defaultMapping.setAction(.universalForward, for: .button5)
+        config.defaultMapping.setAction(.key(keyCode: KeyCodeCatalog.key9, modifiers: [], label: "9"), for: .middle)
+        config.appProfiles[0].setAction(
+            .key(
+                keyCode: KeyCodeCatalog.f13,
+                modifiers: [.shift, .control],
+                label: "F13"
+            ),
+            for: .button4
         )
-        config.appProfiles[0].button5Action = .modifierKey(
-            keyCode: KeyCodeCatalog.control,
-            modifier: .control,
-            label: "Left Control"
+        config.appProfiles[0].setAction(
+            .modifierKey(
+                keyCode: KeyCodeCatalog.control,
+                modifier: .control,
+                label: "Left Control"
+            ),
+            for: .button5
+        )
+        config.appProfiles[0].setAction(
+            .key(keyCode: KeyCodeCatalog.key0, modifiers: [], label: "0"),
+            for: .button6
+        )
+        config.appProfiles[0].setAction(
+            .key(keyCode: KeyCodeCatalog.f14, modifiers: [], label: "F14"),
+            for: .button12
         )
 
         try store.save(config)
         let reloaded = store.load()
 
         #expect(reloaded == config)
+    }
+
+    @Test("Migrates legacy v1 config: upgrades Default ⌘[/⌘] to Universal Swipe while preserving PoE 2")
+    func migratesLegacyV1Config() throws {
+        let url = makeTempConfigURL()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+
+        let legacyJSON = """
+        {
+          "appProfiles": [
+            {
+              "button4Action": { "key": { "keyCode": 33, "label": "[", "modifiers": 0 } },
+              "button5Action": { "key": { "keyCode": 30, "label": "]", "modifiers": 0 } },
+              "id": "11111111-1111-1111-1111-111111111111",
+              "isEnabled": true,
+              "matchBundleID": "",
+              "matchProcessKeywords": ["path of exile", "pathofexile", "poe2"],
+              "name": "Path of Exile 2"
+            }
+          ],
+          "defaultMapping": {
+            "button4Action": { "browserBack": {} },
+            "button5Action": { "browserForward": {} }
+          },
+          "forceGlobalOverride": false,
+          "globalOverrideMapping": {
+            "button4Action": { "key": { "keyCode": 33, "label": "[", "modifiers": 0 } },
+            "button5Action": { "key": { "keyCode": 30, "label": "]", "modifiers": 0 } }
+          },
+          "isEnabled": true
+        }
+        """
+
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(legacyJSON.utf8).write(to: url)
+
+        let store = ConfigStore(fileURL: url)
+        let migrated = store.load()
+
+        #expect(migrated.schemaVersion == AppConfiguration.currentSchemaVersion)
+        #expect(migrated.defaultMapping.action(for: .button4) == .universalBack)
+        #expect(migrated.defaultMapping.action(for: .button5) == .universalForward)
+        #expect(migrated.appProfiles[0].action(for: .button4) == .key(keyCode: 33, modifiers: [], label: "["))
+        #expect(migrated.appProfiles[0].action(for: .button5) == .key(keyCode: 30, modifiers: [], label: "]"))
+
+        // Verify persisted file is upgraded to v2 so future manual switches back to browserBack stay respected
+        let savedData = try Data(contentsOf: url)
+        let savedJSON = try #require(JSONSerialization.jsonObject(with: savedData) as? [String: Any])
+        #expect(savedJSON["schemaVersion"] as? Int == 2)
+
+        var userSwitchedBack = migrated
+        userSwitchedBack.defaultMapping.setAction(.browserBack, for: .button4)
+        try store.save(userSwitchedBack)
+
+        let reloadedAfterUserChange = store.load()
+        #expect(reloadedAfterUserChange.defaultMapping.action(for: .button4) == .browserBack)
     }
 }

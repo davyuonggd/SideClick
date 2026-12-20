@@ -88,6 +88,13 @@ final class AppState {
         eventTapEngine.restart()
     }
 
+    var activeMappedButtons: [MouseButton] {
+        ProfileResolver.activeMappedButtons(
+            config: config,
+            frontmostApp: activeAppMonitor.frontmostApp
+        )
+    }
+
     func resolvedAction(for button: MouseButton) -> ResolvedButtonDecision {
         ProfileResolver.resolve(
             button: button,
@@ -159,6 +166,7 @@ final class AppState {
     }
 
     func shutdown() {
+        eventTapEngine.cancelButtonCapture()
         hidInspector.stop()
         permissionManager.stopPolling()
         eventTapEngine.stop()

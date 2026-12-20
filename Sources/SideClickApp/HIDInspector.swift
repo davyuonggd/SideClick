@@ -3,21 +3,49 @@ import IOKit
 import IOKit.hid
 import Observation
 
+struct DetectedMouseDevice: Identifiable, Hashable, Sendable {
+    let id: String
+    let name: String
+    let buttonCount: Int
+}
+
 struct HIDLogEntry: Identifiable, Sendable {
     let id = UUID()
     let timestamp: Date
     let deviceName: String
     let usage: UInt32
     let isPressed: Bool
+
+    var buttonLabel: String {
+        HIDInspector.label(for: usage)
+    }
 }
 
 @MainActor
 @Observable
 final class HIDInspector {
     private(set) var isRunning: Bool = false
-    private(set) var connectedMice: [String] = []
+    private(set) var connectedMice: [DetectedMouseDevice] = []
+    private(set) var pressedHIDButtons: Set<UInt32> = []
+    private(set) var highestObservedButtonUsage: UInt32 = 5
     private(set) var recentEvents: [HIDLogEntry] = []
     private(set) var lastError: String?
+
+    var maxDetectedButtonCount: Int {
+        let maxCount = max(5, connectedMice.map(\.buttonCount).max() ?? 0, Int(highestObservedButtonUsage))
+        return min(maxCount, 32)
+    }
+
+    nonisolated static func label(for usage: UInt32) -> String {
+        switch usage {
+        case 1: return "Btn 1 (Left)"
+        case 2: return "Btn 2 (Right)"
+        case 3: return "Btn 3 (Middle)"
+        case 4: return "Btn 4 (M4)"
+        case 5: return "Btn 5 (M5)"
+        default: return "Btn \(usage) (M\(usage))"
+        }
+    }
 
     @ObservationIgnored
     private var manager: IOHIDManager?
@@ -67,10 +95,12 @@ final class HIDInspector {
 
         manager = nil
         isRunning = false
+        pressedHIDButtons.removeAll()
     }
 
     func clearLogs() {
         recentEvents.removeAll()
+        pressedHIDButtons.removeAll()
     }
 
     fileprivate func handleDevicesChanged() {
@@ -79,6 +109,15 @@ final class HIDInspector {
     }
 
     fileprivate func recordButtonEvent(deviceName: String, usage: UInt32, isPressed: Bool) {
+        if isPressed {
+            pressedHIDButtons.insert(usage)
+        } else {
+            pressedHIDButtons.remove(usage)
+        }
+        if usage > highestObservedButtonUsage {
+            highestObservedButtonUsage = min(usage, 32)
+        }
+
         let entry = HIDLogEntry(
             timestamp: Date(),
             deviceName: deviceName,
@@ -98,10 +137,46 @@ final class HIDInspector {
             return
         }
 
-        let names = deviceSet
-            .map { Self.productName(for: $0) }
-            .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
-        connectedMice = names
+        let devices = deviceSet
+            .enumerated()
+            .map { index, device -> DetectedMouseDevice in
+                let name = Self.productName(for: device)
+                let buttonCount = Self.buttonCount(for: device)
+                let location = (IOHIDDeviceGetProperty(device, kIOHIDLocationIDKey as CFString) as? NSNumber)?.intValue ?? index
+                return DetectedMouseDevice(
+                    id: "\(name)-\(location)-\(buttonCount)",
+                    name: name,
+                    buttonCount: buttonCount
+                )
+            }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        connectedMice = devices
+    }
+
+    private static func buttonCount(for device: IOHIDDevice) -> Int {
+        let matchDict: [String: Any] = [
+            kIOHIDElementUsagePageKey: kHIDPage_Button
+        ]
+        guard let elements = IOHIDDeviceCopyMatchingElements(
+            device,
+            matchDict as CFDictionary,
+            IOOptionBits(kIOHIDOptionsTypeNone)
+        ) as? [IOHIDElement] else {
+            return 0
+        }
+
+        var usages: Set<UInt32> = []
+        var maxUsage: UInt32 = 0
+        for element in elements {
+            let usage = IOHIDElementGetUsage(element)
+            if usage >= 1 && usage <= 64 {
+                usages.insert(usage)
+                if usage > maxUsage {
+                    maxUsage = usage
+                }
+            }
+        }
+        return max(usages.count, Int(maxUsage))
     }
 
     nonisolated fileprivate static func productName(for device: IOHIDDevice) -> String {

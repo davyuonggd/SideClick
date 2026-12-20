@@ -35,6 +35,7 @@ struct SettingsView: View {
         }
         .frame(minWidth: 680, minHeight: 500)
         .onChange(of: selectedTab) { _, newTab in
+            appState.eventTapEngine.cancelButtonCapture()
             updateTesterState(for: newTab)
         }
         .onAppear {
@@ -43,6 +44,7 @@ struct SettingsView: View {
             updateTesterState(for: selectedTab)
         }
         .onDisappear {
+            appState.eventTapEngine.cancelButtonCapture()
             appState.eventTapEngine.setTesterActive(false)
             appState.hidInspector.stop()
         }
@@ -62,6 +64,7 @@ struct SettingsView: View {
 private struct ProfilesTabView: View {
     @Bindable var appState: AppState
     @State private var showAddCustomSheet = false
+    @State private var activeCaptureOwnerID: String?
 
     var body: some View {
         ScrollView {
@@ -73,7 +76,7 @@ private struct ProfilesTabView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Global Override (Force Active Everywhere)")
                                     .font(.headline)
-                                Text("Applies these keys in every app regardless of frontmost window.")
+                                Text("Applies these bindings in every app regardless of frontmost window.")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -82,8 +85,14 @@ private struct ProfilesTabView: View {
                                 .labelsHidden()
                         }
 
-                        mappingRow(title: "Mouse 4 (Back)", action: $appState.config.globalOverrideMapping.button4Action)
-                        mappingRow(title: "Mouse 5 (Forward)", action: $appState.config.globalOverrideMapping.button5Action)
+                        ButtonMappingsEditor(
+                            ownerID: "global",
+                            mappingTitle: "Global Override",
+                            buttonActions: $appState.config.globalOverrideMapping.buttonActions,
+                            eventTapEngine: appState.eventTapEngine,
+                            detectedMaxButton: appState.hidInspector.maxDetectedButtonCount,
+                            activeCaptureOwnerID: $activeCaptureOwnerID
+                        )
                     }
                     .padding(6)
                 }
@@ -99,8 +108,14 @@ private struct ProfilesTabView: View {
                                 .foregroundStyle(.secondary)
                         }
 
-                        mappingRow(title: "Mouse 4 (Back)", action: $appState.config.defaultMapping.button4Action)
-                        mappingRow(title: "Mouse 5 (Forward)", action: $appState.config.defaultMapping.button5Action)
+                        ButtonMappingsEditor(
+                            ownerID: "default",
+                            mappingTitle: "Default",
+                            buttonActions: $appState.config.defaultMapping.buttonActions,
+                            eventTapEngine: appState.eventTapEngine,
+                            detectedMaxButton: appState.hidInspector.maxDetectedButtonCount,
+                            activeCaptureOwnerID: $activeCaptureOwnerID
+                        )
                     }
                     .padding(6)
                 }
@@ -141,7 +156,16 @@ private struct ProfilesTabView: View {
                             .padding(.vertical, 8)
                     } else {
                         ForEach($appState.config.appProfiles) { $profile in
-                            AppProfileCard(profile: $profile) {
+                            AppProfileCard(
+                                profile: $profile,
+                                eventTapEngine: appState.eventTapEngine,
+                                detectedMaxButton: appState.hidInspector.maxDetectedButtonCount,
+                                activeCaptureOwnerID: $activeCaptureOwnerID
+                            ) {
+                                if activeCaptureOwnerID == profile.id.uuidString {
+                                    activeCaptureOwnerID = nil
+                                    appState.eventTapEngine.cancelButtonCapture()
+                                }
                                 appState.deleteProfile(id: profile.id)
                             }
                         }
@@ -150,19 +174,19 @@ private struct ProfilesTabView: View {
             }
             .padding(20)
         }
+        .onChange(of: appState.eventTapEngine.isCapturingButton) { _, capturing in
+            if !capturing {
+                activeCaptureOwnerID = nil
+            }
+        }
+        .onDisappear {
+            activeCaptureOwnerID = nil
+            appState.eventTapEngine.cancelButtonCapture()
+        }
         .sheet(isPresented: $showAddCustomSheet) {
             AddCustomProfileSheet { name, bundleID, keywords in
                 appState.addCustomProfile(name: name, bundleID: bundleID, keywords: keywords)
             }
-        }
-    }
-
-    private func mappingRow(title: String, action: Binding<ButtonAction>) -> some View {
-        HStack {
-            Text(title)
-                .frame(width: 140, alignment: .leading)
-            Spacer()
-            KeyRecorderButton(label: title, action: action)
         }
     }
 
@@ -188,8 +212,175 @@ private struct ProfilesTabView: View {
     }
 }
 
+private struct ButtonMappingsEditor: View {
+    let ownerID: String
+    let mappingTitle: String
+    @Binding var buttonActions: [Int64: ButtonAction]
+    let eventTapEngine: EventTapEngine
+    let detectedMaxButton: Int
+    @Binding var activeCaptureOwnerID: String?
+
+    @State private var escapeMonitor: Any?
+
+    private var sortedButtons: [MouseButton] {
+        buttonActions.keys.sorted().compactMap { MouseButton(cgButtonNumber: $0) }
+    }
+
+    private var isThisEditorCapturing: Bool {
+        activeCaptureOwnerID == ownerID && eventTapEngine.isCapturingButton
+    }
+
+    private var addableButtons: [MouseButton] {
+        let maxDisplay = min(max(12, detectedMaxButton), 32)
+        return (3...maxDisplay).compactMap { MouseButton(displayNumber: $0) }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if sortedButtons.isEmpty {
+                Text("No extra mouse buttons mapped in this profile. Click below to add M3–M32.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 4)
+            } else {
+                ForEach(sortedButtons) { button in
+                    HStack(spacing: 8) {
+                        Text(button.displayName)
+                            .frame(width: 150, alignment: .leading)
+                        Spacer()
+                        KeyRecorderButton(
+                            label: "\(mappingTitle) \(button.shortName)",
+                            action: Binding(
+                                get: { buttonActions[button.cgButtonNumber] ?? .passThrough },
+                                set: { buttonActions[button.cgButtonNumber] = $0 }
+                            )
+                        )
+                        Button {
+                            buttonActions.removeValue(forKey: button.cgButtonNumber)
+                        } label: {
+                            Image(systemName: "minus.circle")
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.borderless)
+                        .help("Remove mapping (returns \(button.shortName) to Pass Through)")
+                    }
+                }
+            }
+
+            HStack(spacing: 8) {
+                if isThisEditorCapturing {
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(Color.accentColor)
+                            .frame(width: 8, height: 8)
+                        Text("Press any extra mouse button (M3–M32)…")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(Color.accentColor)
+                    }
+                    Button("Cancel") {
+                        cancelCapture()
+                    }
+                    .controlSize(.small)
+                } else {
+                    Button {
+                        startCapture()
+                    } label: {
+                        Label("Click Mouse Button…", systemImage: "cursorarrow.click")
+                    }
+                    .controlSize(.small)
+                    .disabled(!eventTapEngine.isTapActive)
+                    .help(eventTapEngine.isTapActive
+                          ? "Click any extra button on your mouse (M3–M32) to add it"
+                          : "Grant Accessibility permission to capture mouse buttons")
+                }
+
+                Menu {
+                    ForEach(addableButtons) { button in
+                        let alreadyAdded = buttonActions[button.cgButtonNumber] != nil
+                        Button {
+                            addButton(button)
+                        } label: {
+                            HStack {
+                                Text(button.displayName)
+                                if alreadyAdded {
+                                    Image(systemName: "checkmark")
+                                }
+                            }
+                        }
+                        .disabled(alreadyAdded)
+                    }
+                } label: {
+                    Label("Add Button", systemImage: "plus")
+                }
+                .menuStyle(.borderlessButton)
+                .controlSize(.small)
+                .fixedSize()
+
+                Spacer()
+
+                Text("M1 & M2 protected")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.top, 2)
+        }
+        .onDisappear {
+            if isThisEditorCapturing {
+                cancelCapture()
+            } else {
+                removeEscapeMonitor()
+            }
+        }
+    }
+
+    private func addButton(_ button: MouseButton) {
+        if buttonActions[button.cgButtonNumber] == nil {
+            buttonActions[button.cgButtonNumber] = .passThrough
+        }
+    }
+
+    private func startCapture() {
+        removeEscapeMonitor()
+        activeCaptureOwnerID = ownerID
+
+        escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { event in
+            if event.keyCode == KeyCodeCatalog.escape {
+                cancelCapture()
+                return nil
+            }
+            return event
+        }
+
+        eventTapEngine.beginButtonCapture { capturedButton in
+            removeEscapeMonitor()
+            if activeCaptureOwnerID == ownerID {
+                activeCaptureOwnerID = nil
+            }
+            addButton(capturedButton)
+        }
+    }
+
+    private func cancelCapture() {
+        removeEscapeMonitor()
+        if activeCaptureOwnerID == ownerID {
+            activeCaptureOwnerID = nil
+        }
+        eventTapEngine.cancelButtonCapture()
+    }
+
+    private func removeEscapeMonitor() {
+        if let monitor = escapeMonitor {
+            NSEvent.removeMonitor(monitor)
+            escapeMonitor = nil
+        }
+    }
+}
+
 private struct AppProfileCard: View {
     @Binding var profile: AppProfile
+    let eventTapEngine: EventTapEngine
+    let detectedMaxButton: Int
+    @Binding var activeCaptureOwnerID: String?
     let onDelete: () -> Void
 
     @State private var keywordsText: String = ""
@@ -245,19 +436,14 @@ private struct AppProfileCard: View {
 
                 Divider()
 
-                HStack {
-                    Text("Mouse 4 (Back)")
-                        .frame(width: 140, alignment: .leading)
-                    Spacer()
-                    KeyRecorderButton(label: "\(profile.name) Mouse 4", action: $profile.button4Action)
-                }
-
-                HStack {
-                    Text("Mouse 5 (Forward)")
-                        .frame(width: 140, alignment: .leading)
-                    Spacer()
-                    KeyRecorderButton(label: "\(profile.name) Mouse 5", action: $profile.button5Action)
-                }
+                ButtonMappingsEditor(
+                    ownerID: profile.id.uuidString,
+                    mappingTitle: profile.name,
+                    buttonActions: $profile.buttonActions,
+                    eventTapEngine: eventTapEngine,
+                    detectedMaxButton: detectedMaxButton,
+                    activeCaptureOwnerID: $activeCaptureOwnerID
+                )
             }
             .padding(6)
         }
@@ -309,30 +495,76 @@ private struct LiveTesterTabView: View {
     @Bindable var appState: AppState
     @State private var testFieldText = ""
 
+    private var displayedButtonNumbers: [Int] {
+        let maxFromHID = appState.hidInspector.maxDetectedButtonCount
+        let maxFromTap = appState.eventTapEngine.pressedButtons.map(\.displayNumber).max() ?? 0
+        let maxFromMapped = appState.activeMappedButtons.map(\.displayNumber).max() ?? 0
+        let upperBound = min(max(maxFromHID, maxFromTap, maxFromMapped, 5), 32)
+        return Array(1...upperBound)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            // Live button press indicators
-            HStack(spacing: 16) {
-                buttonIndicator(
-                    title: "Mouse 4 (Back)",
-                    subtitle: appState.resolvedAction(for: .button4).action.displayName,
-                    isPressed: appState.eventTapEngine.button4Pressed
-                )
-                buttonIndicator(
-                    title: "Mouse 5 (Forward)",
-                    subtitle: appState.resolvedAction(for: .button5).action.displayName,
-                    isPressed: appState.eventTapEngine.button5Pressed
-                )
+            // Connected mice summary with detected button counts
+            if !appState.hidInspector.connectedMice.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(appState.hidInspector.connectedMice) { device in
+                            HStack(spacing: 6) {
+                                Image(systemName: "computermouse")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                Text(device.buttonCount > 0
+                                     ? "\(device.name) (\(device.buttonCount) buttons)"
+                                     : device.name)
+                                    .font(.caption.weight(.medium))
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(Color(nsColor: .controlBackgroundColor), in: Capsule())
+                        }
+                    }
+                }
             }
+
+            // Live button press indicators for M1–MN
+            ScrollView {
+                LazyVGrid(
+                    columns: [GridItem(.adaptive(minimum: 145), spacing: 10)],
+                    spacing: 10
+                ) {
+                    ForEach(displayedButtonNumbers, id: \.self) { displayNumber in
+                        if displayNumber <= 2 {
+                            let isPressed = appState.hidInspector.pressedHIDButtons.contains(UInt32(displayNumber))
+                            buttonIndicator(
+                                title: displayNumber == 1 ? "Left Click (M1)" : "Right Click (M2)",
+                                subtitle: "Protected (OS)",
+                                isPressed: isPressed,
+                                activeColor: .blue
+                            )
+                        } else if let button = MouseButton(displayNumber: displayNumber) {
+                            let isPressed = appState.eventTapEngine.pressedButtons.contains(button)
+                                || appState.hidInspector.pressedHIDButtons.contains(UInt32(displayNumber))
+                            buttonIndicator(
+                                title: button.displayName,
+                                subtitle: appState.resolvedAction(for: button).action.displayName,
+                                isPressed: isPressed,
+                                activeColor: .green
+                            )
+                        }
+                    }
+                }
+            }
+            .frame(maxHeight: 150)
 
             // Key reception test field
             GroupBox("Key Reception Test Field") {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Click inside this box, enable Global Override in the menu bar (or Profiles tab), and press Mouse 4 / Mouse 5 to confirm synthesized keys arrive.")
+                    Text("Click inside this box, enable Global Override in the menu bar (or Profiles tab), and press any mapped mouse button (M3–M32) to confirm synthesized actions arrive.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     HStack {
-                        TextField("Press Mouse 4 or Mouse 5 here…", text: $testFieldText)
+                        TextField("Press any mapped mouse button here…", text: $testFieldText)
                             .textFieldStyle(.roundedBorder)
                             .font(.body.monospaced())
                         Button("Clear") {
@@ -367,20 +599,22 @@ private struct LiveTesterTabView: View {
                         List(appState.eventTapEngine.recentEvents) { entry in
                             HStack(spacing: 6) {
                                 Text(entry.button.shortName)
-                                    .font(.caption.bold())
+                                    .font(.caption.bold().monospaced())
                                 Text(entry.isDown ? "↓" : "↑")
                                     .font(.caption.monospaced())
                                     .foregroundStyle(entry.isDown ? .green : .secondary)
                                 Text(entry.actionDescription)
                                     .font(.caption.monospaced())
+                                    .lineLimit(1)
                                 Spacer()
                                 Text(entry.sourceLabel)
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
+                                    .lineLimit(1)
                             }
                         }
                         .listStyle(.plain)
-                        .frame(minHeight: 160)
+                        .frame(minHeight: 140)
                     }
                     .padding(4)
                 }
@@ -407,7 +641,10 @@ private struct LiveTesterTabView: View {
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         } else {
-                            Text("Devices: \(appState.hidInspector.connectedMice.joined(separator: ", "))")
+                            let summary = appState.hidInspector.connectedMice
+                                .map { $0.buttonCount > 0 ? "\($0.name) (\($0.buttonCount))" : $0.name }
+                                .joined(separator: ", ")
+                            Text("Devices: \(summary)")
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(2)
@@ -415,7 +652,7 @@ private struct LiveTesterTabView: View {
 
                         List(appState.hidInspector.recentEvents) { entry in
                             HStack(spacing: 6) {
-                                Text("Btn \(entry.usage)")
+                                Text(entry.buttonLabel)
                                     .font(.caption.bold().monospaced())
                                 Text(entry.isPressed ? "↓" : "↑")
                                     .font(.caption.monospaced())
@@ -428,7 +665,7 @@ private struct LiveTesterTabView: View {
                             }
                         }
                         .listStyle(.plain)
-                        .frame(minHeight: 160)
+                        .frame(minHeight: 140)
                     }
                     .padding(4)
                 }
@@ -437,33 +674,36 @@ private struct LiveTesterTabView: View {
         .padding(20)
     }
 
-    private func buttonIndicator(title: String, subtitle: String, isPressed: Bool) -> some View {
+    private func buttonIndicator(
+        title: String,
+        subtitle: String,
+        isPressed: Bool,
+        activeColor: Color
+    ) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack {
+            HStack(spacing: 6) {
                 Circle()
-                    .fill(isPressed ? Color.green : Color.secondary.opacity(0.35))
-                    .frame(width: 10, height: 10)
+                    .fill(isPressed ? activeColor : Color.secondary.opacity(0.35))
+                    .frame(width: 9, height: 9)
                 Text(title)
-                    .font(.headline)
+                    .font(.caption.weight(.semibold))
+                    .lineLimit(1)
                 Spacer()
-                Text(isPressed ? "PRESSED" : "Idle")
-                    .font(.caption2.bold())
-                    .foregroundStyle(isPressed ? .green : .secondary)
             }
-            Text("Maps to: \(subtitle)")
-                .font(.caption.monospaced())
-                .foregroundStyle(.secondary)
+            Text(subtitle)
+                .font(.caption2.monospaced())
+                .foregroundStyle(isPressed ? activeColor : .secondary)
                 .lineLimit(1)
         }
-        .padding(12)
+        .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            isPressed ? Color.green.opacity(0.14) : Color(nsColor: .controlBackgroundColor),
-            in: RoundedRectangle(cornerRadius: 10)
+            isPressed ? activeColor.opacity(0.14) : Color(nsColor: .controlBackgroundColor),
+            in: RoundedRectangle(cornerRadius: 8)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 10)
-                .stroke(isPressed ? Color.green : Color(nsColor: .separatorColor), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(isPressed ? activeColor : Color(nsColor: .separatorColor), lineWidth: 1)
         )
     }
 }
@@ -478,7 +718,7 @@ private struct PermissionsTabView: View {
                     VStack(alignment: .leading, spacing: 14) {
                         permissionRow(
                             title: "Accessibility",
-                            description: "Required for CGEventTap to intercept Mouse 4 & 5 and send synthesized keystrokes to Path of Exile 2.",
+                            description: "Required for CGEventTap to intercept extra mouse buttons (M3–M32) and send synthesized keys or swipe gestures.",
                             isGranted: appState.permissionManager.isAccessibilityGranted,
                             primaryButtonTitle: "Request / Open Settings",
                             action: {
@@ -525,7 +765,7 @@ private struct PermissionsTabView: View {
                                 .foregroundStyle(.orange)
                         }
 
-                        Text("SideClick listens strictly to otherMouseDown / otherMouseUp (buttons 4 & 5). Mouse movement packets bypass SideClick completely for zero cursor latency at high polling rates.")
+                        Text("SideClick listens strictly to otherMouseDown / otherMouseUp (extra buttons M3–M32). Left & Right click and all mouse movement packets bypass SideClick completely for zero cursor latency at high polling rates.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }

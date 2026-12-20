@@ -19,9 +19,12 @@ final class EventTapEngine {
     private(set) var isTapActive: Bool = false
     private(set) var tapLocationLabel: String = "Inactive"
     private(set) var lastError: String?
-    private(set) var button4Pressed: Bool = false
-    private(set) var button5Pressed: Bool = false
+    private(set) var pressedButtons: Set<MouseButton> = []
+    private(set) var isCapturingButton: Bool = false
     private(set) var recentEvents: [TelemetryEvent] = []
+
+    @ObservationIgnored
+    private var buttonCaptureHandler: (@MainActor (MouseButton) -> Void)?
 
     @ObservationIgnored
     private let sharedState: SharedTapState
@@ -64,10 +67,29 @@ final class EventTapEngine {
         sharedState.setTesterActive(active)
     }
 
+    func beginButtonCapture(onCaptured: @escaping @MainActor (MouseButton) -> Void) {
+        buttonCaptureHandler = onCaptured
+        isCapturingButton = true
+        sharedState.setButtonCaptureHandler { [weak self] button in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let handler = self.buttonCaptureHandler
+                self.buttonCaptureHandler = nil
+                self.isCapturingButton = false
+                handler?(button)
+            }
+        }
+    }
+
+    func cancelButtonCapture() {
+        buttonCaptureHandler = nil
+        isCapturingButton = false
+        sharedState.setButtonCaptureHandler(nil)
+    }
+
     func clearTelemetry() {
         recentEvents.removeAll()
-        button4Pressed = false
-        button5Pressed = false
+        pressedButtons.removeAll()
     }
 
     func start() {
@@ -163,6 +185,7 @@ final class EventTapEngine {
     }
 
     func stop() {
+        cancelButtonCapture()
         let eventsToRelease = sharedState.releaseAll()
         for event in eventsToRelease {
             EventSynthesizer.post(event)
@@ -181,8 +204,7 @@ final class EventTapEngine {
         activeRunLoopSource = nil
         isTapActive = false
         tapLocationLabel = "Inactive"
-        button4Pressed = false
-        button5Pressed = false
+        pressedButtons.removeAll()
     }
 
     func restart() {
@@ -191,11 +213,10 @@ final class EventTapEngine {
     }
 
     private func recordTelemetry(_ event: TelemetryEvent) {
-        switch event.button {
-        case .button4:
-            button4Pressed = event.isDown
-        case .button5:
-            button5Pressed = event.isDown
+        if event.isDown {
+            pressedButtons.insert(event.button)
+        } else {
+            pressedButtons.remove(event.button)
         }
 
         recentEvents.insert(event, at: 0)
@@ -236,11 +257,22 @@ private final class SharedTapState: @unchecked Sendable {
     private var holdTracker = HoldStateTracker()
     private var isTesterActive: Bool = false
     private var machPort: CFMachPort?
+    private var buttonCaptureCallback: (@Sendable (MouseButton) -> Void)?
+    private var capturedButtonNumber: Int64?
 
     var onTelemetry: (@Sendable (TelemetryEvent) -> Void)?
 
     init(config: AppConfiguration) {
         self.config = config
+    }
+
+    func setButtonCaptureHandler(_ handler: (@Sendable (MouseButton) -> Void)?) {
+        lock.lock()
+        defer { lock.unlock() }
+        self.buttonCaptureCallback = handler
+        if handler == nil {
+            self.capturedButtonNumber = nil
+        }
     }
 
     func setMachPort(_ port: CFMachPort?) {
@@ -285,8 +317,11 @@ private final class SharedTapState: @unchecked Sendable {
     }
 
     struct TapDecision {
+        let shouldConsume: Bool
         let syntheticEvent: SyntheticEvent?
         let telemetry: TelemetryEvent?
+        let capturedButton: MouseButton?
+        let captureCallback: (@Sendable (MouseButton) -> Void)?
     }
 
     func handleMouseEvent(button: MouseButton, isDown: Bool) -> TapDecision {
@@ -295,7 +330,53 @@ private final class SharedTapState: @unchecked Sendable {
         let currentApp = frontmostApp
         let testerActive = isTesterActive
 
-        let synthetic: SyntheticEvent?
+        // Handle one-shot button capture before normal mapping
+        if isDown, let callback = buttonCaptureCallback {
+            buttonCaptureCallback = nil
+            capturedButtonNumber = button.cgButtonNumber
+            lock.unlock()
+
+            let telemetry: TelemetryEvent? = testerActive ? TelemetryEvent(
+                timestamp: Date(),
+                button: button,
+                isDown: true,
+                actionDescription: "Captured for Profile",
+                sourceLabel: "Button Capture",
+                consumed: true
+            ) : nil
+
+            return TapDecision(
+                shouldConsume: true,
+                syntheticEvent: nil,
+                telemetry: telemetry,
+                capturedButton: button,
+                captureCallback: callback
+            )
+        }
+
+        if !isDown, capturedButtonNumber == button.cgButtonNumber {
+            capturedButtonNumber = nil
+            lock.unlock()
+
+            let telemetry: TelemetryEvent? = testerActive ? TelemetryEvent(
+                timestamp: Date(),
+                button: button,
+                isDown: false,
+                actionDescription: "Consumed (Capture Release)",
+                sourceLabel: "Button Capture",
+                consumed: true
+            ) : nil
+
+            return TapDecision(
+                shouldConsume: true,
+                syntheticEvent: nil,
+                telemetry: telemetry,
+                capturedButton: nil,
+                captureCallback: nil
+            )
+        }
+
+        let transition: HoldTransition
         let actionDescription: String
         let sourceLabel: String
 
@@ -305,14 +386,17 @@ private final class SharedTapState: @unchecked Sendable {
                 config: currentConfig,
                 frontmostApp: currentApp
             )
-            synthetic = holdTracker.mouseDown(buttonNumber: button.cgButtonNumber, action: resolved.action)
+            transition = holdTracker.mouseDown(buttonNumber: button.cgButtonNumber, action: resolved.action)
             actionDescription = resolved.action.displayName
             sourceLabel = resolved.sourceLabel
         } else {
-            synthetic = holdTracker.mouseUp(buttonNumber: button.cgButtonNumber)
-            if let synthetic {
+            transition = holdTracker.mouseUp(buttonNumber: button.cgButtonNumber)
+            if let synthetic = transition.syntheticEvent {
                 actionDescription = Self.describe(synthetic)
                 sourceLabel = "Release"
+            } else if transition.shouldConsume {
+                actionDescription = "Consumed (Release)"
+                sourceLabel = "Swipe Release"
             } else {
                 actionDescription = "Pass Through"
                 sourceLabel = ProfileResolver.activeSourceLabel(config: currentConfig, frontmostApp: currentApp)
@@ -328,13 +412,19 @@ private final class SharedTapState: @unchecked Sendable {
                 isDown: isDown,
                 actionDescription: actionDescription,
                 sourceLabel: sourceLabel,
-                consumed: synthetic != nil
+                consumed: transition.shouldConsume
             )
         } else {
             telemetry = nil
         }
 
-        return TapDecision(syntheticEvent: synthetic, telemetry: telemetry)
+        return TapDecision(
+            shouldConsume: transition.shouldConsume,
+            syntheticEvent: transition.syntheticEvent,
+            telemetry: telemetry,
+            capturedButton: nil,
+            captureCallback: nil
+        )
     }
 
     private static func describe(_ event: SyntheticEvent) -> String {
@@ -343,6 +433,10 @@ private final class SharedTapState: @unchecked Sendable {
             return "\(modifiers.displayPrefix)\(KeyCodeCatalog.label(for: keyCode))"
         case let .modifier(keyCode, _, _):
             return "\(KeyCodeCatalog.label(for: keyCode)) (Release)"
+        case .navigationSwipe(.back):
+            return "Universal Back (Swipe)"
+        case .navigationSwipe(.forward):
+            return "Universal Forward (Swipe)"
         }
     }
 }
@@ -387,7 +481,39 @@ private enum EventSynthesizer {
             }
             event.flags = updatedFlags
             event.post(tap: .cghidEventTap)
+
+        case let .navigationSwipe(direction):
+            postNavigationSwipe(direction)
         }
+    }
+
+    private static func postNavigationSwipe(_ direction: SwipeDirection) {
+        guard let eventTypeField = CGEventField(rawValue: 55),
+              let hidTypeField = CGEventField(rawValue: 110),
+              let swipeMaskField = CGEventField(rawValue: 115),
+              let phaseField = CGEventField(rawValue: 132),
+              let beganEvent = CGEvent(source: nil),
+              let endedEvent = CGEvent(source: nil) else {
+            return
+        }
+
+        let nsGestureEventType: Int64 = 29       // NSEvent.EventType.gesture
+        let hidNavigationSwipeType: Int64 = 16   // kIOHIDEventTypeNavigationSwipe
+        let phaseBegan: Int64 = 1                // kIOHIDEventPhaseBegan
+        let phaseEnded: Int64 = 4                // kIOHIDEventPhaseEnded
+        let swipeMask: Int64 = (direction == .back) ? 0x04 : 0x08 // left/back vs right/forward
+
+        beganEvent.setIntegerValueField(eventTypeField, value: nsGestureEventType)
+        beganEvent.setIntegerValueField(hidTypeField, value: hidNavigationSwipeType)
+        beganEvent.setIntegerValueField(phaseField, value: phaseBegan)
+
+        endedEvent.setIntegerValueField(eventTypeField, value: nsGestureEventType)
+        endedEvent.setIntegerValueField(hidTypeField, value: hidNavigationSwipeType)
+        endedEvent.setIntegerValueField(swipeMaskField, value: swipeMask)
+        endedEvent.setIntegerValueField(phaseField, value: phaseEnded)
+
+        beganEvent.post(tap: .cghidEventTap)
+        endedEvent.post(tap: .cghidEventTap)
     }
 }
 
@@ -422,6 +548,10 @@ private func sideClickEventTapCallback(
     let isDown = (type == .otherMouseDown)
     let decision = state.handleMouseEvent(button: button, isDown: isDown)
 
+    if let callback = decision.captureCallback, let captured = decision.capturedButton {
+        callback(captured)
+    }
+
     if let synthetic = decision.syntheticEvent {
         EventSynthesizer.post(synthetic)
     }
@@ -430,7 +560,7 @@ private func sideClickEventTapCallback(
         state.onTelemetry?(telemetry)
     }
 
-    if decision.syntheticEvent != nil {
+    if decision.shouldConsume {
         return nil
     }
     return Unmanaged.passUnretained(event)
