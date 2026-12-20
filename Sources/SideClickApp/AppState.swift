@@ -168,7 +168,7 @@ final class AppState {
     func shutdown() {
         eventTapEngine.cancelButtonCapture()
         hidInspector.stop()
-        permissionManager.stopPolling()
+        permissionManager.stop()
         eventTapEngine.stop()
         activeAppMonitor.stop()
     }

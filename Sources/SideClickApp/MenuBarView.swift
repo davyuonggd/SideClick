@@ -120,6 +120,9 @@ struct MenuBarView: View {
         }
         .padding(14)
         .frame(width: 290)
+        .onAppear {
+            appState.permissionManager.refresh()
+        }
     }
 
     private func mappingBadge(title: String, action: String) -> some View {

@@ -733,7 +733,7 @@ private struct PermissionsTabView: View {
                             title: "Input Monitoring",
                             description: "Optional — enables raw IOHIDManager mouse button diagnostics in the Live Tester tab.",
                             isGranted: appState.permissionManager.isInputMonitoringGranted,
-                            primaryButtonTitle: "Open Settings",
+                            primaryButtonTitle: "Request / Open Settings",
                             action: {
                                 appState.permissionManager.requestInputMonitoring()
                                 appState.permissionManager.openInputMonitoringSettings()

@@ -2,6 +2,7 @@ import AppKit
 import ApplicationServices
 import CoreGraphics
 import Foundation
+import IOKit.hidsystem
 import Observation
 
 @MainActor
@@ -16,14 +17,19 @@ final class PermissionManager {
     @ObservationIgnored
     private var pollTimer: Timer?
 
+    @ObservationIgnored
+    private var observers: [NSObjectProtocol] = []
+
     init() {
         refresh()
+        subscribeToFocusNotifications()
     }
 
     func refresh() {
         let wasAccessibilityGranted = isAccessibilityGranted
         let axGranted = AXIsProcessTrusted()
         let inputGranted = CGPreflightListenEventAccess()
+            || IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted
 
         isAccessibilityGranted = axGranted
         isInputMonitoringGranted = inputGranted
@@ -53,6 +59,41 @@ final class PermissionManager {
         pollTimer = nil
     }
 
+    func stop() {
+        stopPolling()
+        let center = NotificationCenter.default
+        for observer in observers {
+            center.removeObserver(observer)
+        }
+        observers.removeAll()
+    }
+
+    private func subscribeToFocusNotifications() {
+        let center = NotificationCenter.default
+
+        let activeObserver = center.addObserver(
+            forName: NSApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.refresh()
+            }
+        }
+
+        let keyWindowObserver = center.addObserver(
+            forName: NSWindow.didBecomeKeyNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.refresh()
+            }
+        }
+
+        observers = [activeObserver, keyWindowObserver]
+    }
+
     private func stopPollingIfNotNeeded() {
         if isAccessibilityGranted {
             stopPolling()
@@ -67,6 +108,7 @@ final class PermissionManager {
     }
 
     func requestInputMonitoring() {
+        _ = IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)
         _ = CGRequestListenEventAccess()
         refresh()
     }
