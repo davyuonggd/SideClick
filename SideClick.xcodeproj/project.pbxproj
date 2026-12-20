@@ -39,10 +39,13 @@
 		300000000000000000000003 /* SideClickCoreTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SideClickCoreTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		310000000000000000000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		310000000000000000000002 /* AppIcon.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = AppIcon.icns; sourceTree = "<group>"; };
+		310000000000000000000003 /* SideClick.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = SideClick.entitlements; sourceTree = "<group>"; };
 		320000000000000000000001 /* ApplicationServices.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ApplicationServices.framework; path = System/Library/Frameworks/ApplicationServices.framework; sourceTree = SDKROOT; };
 		320000000000000000000002 /* IOKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = IOKit.framework; path = System/Library/Frameworks/IOKit.framework; sourceTree = SDKROOT; };
 		320000000000000000000003 /* ServiceManagement.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ServiceManagement.framework; path = System/Library/Frameworks/ServiceManagement.framework; sourceTree = SDKROOT; };
 		320000000000000000000004 /* Carbon.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Carbon.framework; path = System/Library/Frameworks/Carbon.framework; sourceTree = SDKROOT; };
+		330000000000000000000001 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
+		330000000000000000000002 /* LocalSigning.xcconfig.example */ = {isa = PBXFileReference; lastKnownFileType = text; path = LocalSigning.xcconfig.example; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -100,6 +103,7 @@
 				200000000000000000000002 /* Sources */,
 				200000000000000000000003 /* Tests */,
 				200000000000000000000004 /* Resources */,
+				200000000000000000000007 /* Config */,
 				200000000000000000000005 /* Frameworks */,
 				200000000000000000000006 /* Products */,
 			);
@@ -127,8 +131,18 @@
 			children = (
 				310000000000000000000001 /* Info.plist */,
 				310000000000000000000002 /* AppIcon.icns */,
+				310000000000000000000003 /* SideClick.entitlements */,
 			);
 			path = Resources;
+			sourceTree = "<group>";
+		};
+		200000000000000000000007 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				330000000000000000000001 /* Signing.xcconfig */,
+				330000000000000000000002 /* LocalSigning.xcconfig.example */,
+			);
+			path = Config;
 			sourceTree = "<group>";
 		};
 		200000000000000000000005 /* Frameworks */ = {
@@ -364,18 +378,20 @@
 		};
 		130000000000000000000001 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 330000000000000000000001 /* Signing.xcconfig */;
 			buildSettings = {
-				CODE_SIGN_IDENTITY = "SideClick Local Dev";
+				CODE_SIGN_ENTITLEMENTS = Resources/SideClick.entitlements;
+				CODE_SIGN_IDENTITY = "$(SIDECLICK_SIGN_IDENTITY)";
 				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
 				CODE_SIGN_STYLE = Manual;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = "$(SIDECLICK_DEVELOPMENT_TEAM)";
 				ENABLE_APP_SANDBOX = NO;
-				ENABLE_HARDENED_RUNTIME = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
 				EXECUTABLE_SUFFIX = App;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Resources/Info.plist;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.local.SideClick;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(SIDECLICK_BUNDLE_IDENTIFIER)";
 				PRODUCT_NAME = SideClick;
 				SDKROOT = macosx;
 				SWIFT_VERSION = 6.0;
@@ -384,18 +400,21 @@
 		};
 		130000000000000000000002 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 330000000000000000000001 /* Signing.xcconfig */;
 			buildSettings = {
-				CODE_SIGN_IDENTITY = "SideClick Local Dev";
+				CODE_SIGN_ENTITLEMENTS = Resources/SideClick.entitlements;
+				CODE_SIGN_IDENTITY = "$(SIDECLICK_SIGN_IDENTITY)";
 				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
 				CODE_SIGN_STYLE = Manual;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = "$(SIDECLICK_DEVELOPMENT_TEAM)";
 				ENABLE_APP_SANDBOX = NO;
-				ENABLE_HARDENED_RUNTIME = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
 				EXECUTABLE_SUFFIX = App;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Resources/Info.plist;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.local.SideClick;
+				OTHER_CODE_SIGN_FLAGS = "$(SIDECLICK_RELEASE_CODE_SIGN_FLAGS)";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(SIDECLICK_BUNDLE_IDENTIFIER)";
 				PRODUCT_NAME = SideClick;
 				SDKROOT = macosx;
 				SWIFT_VERSION = 6.0;

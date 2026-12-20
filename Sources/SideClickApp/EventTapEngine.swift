@@ -164,7 +164,7 @@ final class EventTapEngine {
             }
         }
 
-        thread.name = "com.local.SideClick.EventTap"
+        thread.name = "\(Bundle.main.bundleIdentifier ?? "com.local.SideClick").EventTap"
         thread.qualityOfService = .userInteractive
         self.tapThread = thread
         thread.start()

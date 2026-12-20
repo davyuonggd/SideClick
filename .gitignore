@@ -1,4 +1,5 @@
 .build/
 build/
+Config/LocalSigning.xcconfig
 *.xcodeproj/xcuserdata/
 *.xcodeproj/project.xcworkspace/xcuserdata/

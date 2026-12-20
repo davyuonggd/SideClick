@@ -8,7 +8,9 @@ CONTENTS_DIR="${APP_BUNDLE}/Contents"
 MACOS_DIR="${CONTENTS_DIR}/MacOS"
 RESOURCES_DIR="${CONTENTS_DIR}/Resources"
 
+BUNDLE_ID="${SIDECLICK_BUNDLE_ID:-com.local.SideClick}"
 SIGN_IDENTITY="${SIDECLICK_SIGN_IDENTITY:-SideClick Local Dev}"
+ENTITLEMENTS_PATH="${PROJECT_ROOT}/Resources/SideClick.entitlements"
 OPENSSL_BIN="/usr/bin/openssl"
 
 ensure_signing_identity() {
@@ -93,6 +95,7 @@ mkdir -p "${MACOS_DIR}" "${RESOURCES_DIR}"
 cp ".build/release/SideClickApp" "${MACOS_DIR}/SideClickApp"
 chmod +x "${MACOS_DIR}/SideClickApp"
 cp "Resources/Info.plist" "${CONTENTS_DIR}/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier ${BUNDLE_ID}" "${CONTENTS_DIR}/Info.plist"
 if [[ -f "Resources/AppIcon.icns" ]]; then
     cp "Resources/AppIcon.icns" "${RESOURCES_DIR}/AppIcon.icns"
 else
@@ -100,9 +103,24 @@ else
     exit 1
 fi
 
-ensure_signing_identity
-echo "Signing SideClick.app with '${SIGN_IDENTITY}'..."
-codesign --force --deep --sign "${SIGN_IDENTITY}" --identifier com.local.SideClick "${APP_BUNDLE}"
+CODESIGN_ARGS=(
+    --force
+    --deep
+    --options runtime
+    --entitlements "${ENTITLEMENTS_PATH}"
+    --sign "${SIGN_IDENTITY}"
+    --identifier "${BUNDLE_ID}"
+)
+
+if [[ "${SIGN_IDENTITY}" == "Developer ID Application"* ]]; then
+    CODESIGN_ARGS+=(--timestamp)
+else
+    ensure_signing_identity
+    CODESIGN_ARGS+=(--timestamp=none)
+fi
+
+echo "Signing SideClick.app with '${SIGN_IDENTITY}' (bundle ID: ${BUNDLE_ID})..."
+codesign "${CODESIGN_ARGS[@]}" "${APP_BUNDLE}"
 
 echo "Verifying signature..."
 codesign --verify --verbose=2 "${APP_BUNDLE}"
