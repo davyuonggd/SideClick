@@ -944,7 +944,7 @@ private struct PermissionsTabView: View {
                             HStack(alignment: .firstTextBaseline, spacing: 6) {
                                 Text("SideClick")
                                     .font(.headline)
-                                Text("(by Davy Uong)")
+                                Text("(by DavyUongGD)")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                                 Text("·")

@@ -16,7 +16,7 @@ struct MenuBarView: View {
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
                     Text("SideClick")
                         .font(.headline)
-                    Text("(by Davy Uong)")
+                    Text("(by DavyUongGD)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
