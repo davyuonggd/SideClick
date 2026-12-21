@@ -13,12 +13,19 @@ struct MenuBarView: View {
                 Circle()
                     .fill(statusColor)
                     .frame(width: 9, height: 9)
-                Text("SideClick")
-                    .font(.headline)
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    Text("SideClick")
+                        .font(.headline)
+                    Text("(by Davy Uong)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
                 Spacer()
                 Text(appState.statusText)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
 
             if !appState.permissionManager.isAccessibilityGranted {
@@ -103,6 +110,14 @@ struct MenuBarView: View {
                     NSApp.activate(ignoringOtherApps: true)
                     openWindow(id: "settings")
                 }
+
+                MenuBarActionButton(
+                    title: "Buy Me a Coffee…",
+                    systemImage: "cup.and.saucer"
+                ) {
+                    NSWorkspace.shared.open(AppLinks.buyMeACoffee)
+                }
+                .help("Support SideClick development (voluntary tip)")
 
                 MenuBarActionButton(
                     title: "Quit SideClick",

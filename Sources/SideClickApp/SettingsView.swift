@@ -937,6 +937,41 @@ private struct PermissionsTabView: View {
                     }
                     .padding(8)
                 }
+
+                GroupBox("About & Support") {
+                    HStack(alignment: .center, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                Text("SideClick")
+                                    .font(.headline)
+                                Text("(by Davy Uong)")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                Text("·")
+                                    .font(.caption)
+                                    .foregroundStyle(.tertiary)
+                                Text(AppLinks.appVersionString)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Text("SideClick is free to use. If it helps your workflow, voluntary tips are appreciated.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+
+                        Spacer()
+
+                        Button {
+                            NSWorkspace.shared.open(AppLinks.buyMeACoffee)
+                        } label: {
+                            Label("Buy Me a Coffee", systemImage: "cup.and.saucer.fill")
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .help("Open Buy Me a Coffee in your browser")
+                    }
+                    .padding(8)
+                }
             }
             .padding(20)
         }

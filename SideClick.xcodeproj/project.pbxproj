@@ -3,7 +3,7 @@
 	archiveVersion = 1;
 	classes = {
 	};
-	objectVersion = 77;
+	objectVersion = 71;
 	objects = {
 
 /* Begin PBXBuildFile section */
@@ -49,21 +49,9 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		210000000000000000000001 /* SideClickCore */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			path = SideClickCore;
-			sourceTree = "<group>";
-		};
-		210000000000000000000002 /* SideClickApp */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			path = SideClickApp;
-			sourceTree = "<group>";
-		};
-		210000000000000000000003 /* SideClickCoreTests */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			path = SideClickCoreTests;
-			sourceTree = "<group>";
-		};
+		210000000000000000000001 /* SideClickCore */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = SideClickCore; sourceTree = "<group>"; };
+		210000000000000000000002 /* SideClickApp */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = SideClickApp; sourceTree = "<group>"; };
+		210000000000000000000003 /* SideClickCoreTests */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = SideClickCoreTests; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -136,15 +124,6 @@
 			path = Resources;
 			sourceTree = "<group>";
 		};
-		200000000000000000000007 /* Config */ = {
-			isa = PBXGroup;
-			children = (
-				330000000000000000000001 /* Signing.xcconfig */,
-				330000000000000000000002 /* LocalSigning.xcconfig.example */,
-			);
-			path = Config;
-			sourceTree = "<group>";
-		};
 		200000000000000000000005 /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
@@ -164,6 +143,15 @@
 				300000000000000000000003 /* SideClickCoreTests.xctest */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		200000000000000000000007 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				330000000000000000000001 /* Signing.xcconfig */,
+				330000000000000000000002 /* LocalSigning.xcconfig.example */,
+			);
+			path = Config;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -248,7 +236,6 @@
 				Base,
 			);
 			mainGroup = 200000000000000000000001;
-			preferredProjectObjectVersion = 77;
 			productRefGroup = 200000000000000000000006 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
